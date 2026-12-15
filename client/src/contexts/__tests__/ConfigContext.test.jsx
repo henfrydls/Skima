@@ -142,7 +142,7 @@ describe('ConfigContext', () => {
     expect(screen.getByTestId('isSetup')).toHaveTextContent('setup');
   });
 
-  it('error handling: network failure sets default config', async () => {
+  it('error handling: network failure sets the error and no config', async () => {
     fetchMock.mockRejectedValueOnce(new Error('Network error'));
 
     render(
@@ -156,17 +156,10 @@ describe('ConfigContext', () => {
     });
 
     expect(screen.getByTestId('error')).toHaveTextContent('Network error');
-    expect(screen.getByTestId('isSetup')).toHaveTextContent('not-setup');
+    // No answer is not "not set up": the config stays unknown, so nothing routes to Setup.
+    expect(screen.getByTestId('config')).toHaveTextContent('null');
     expect(screen.getByTestId('companyName')).toHaveTextContent('Skima');
     expect(screen.getByTestId('adminName')).toHaveTextContent('Admin');
-
-    // Verify default config was set
-    const config = JSON.parse(screen.getByTestId('config').textContent);
-    expect(config).toEqual({
-      isSetup: false,
-      companyName: null,
-      adminName: null
-    });
   });
 
   it('error handling: non-ok response with error message', async () => {

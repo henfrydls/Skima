@@ -127,7 +127,9 @@ export async function ensureDatabase() {
     }
     console.log('[Skima Server] Database schema verified.');
   } catch (error) {
-    console.error('[Skima Server] Database initialization error:', error.message);
+    // Never start on a half-made schema: every request would then fail with a 500.
+    // The caller stops the server, and the desktop app shows this message.
+    throw new Error(`could not prepare the database: ${error.message}`, { cause: error });
   }
 }
 

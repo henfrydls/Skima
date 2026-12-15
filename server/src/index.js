@@ -1700,7 +1700,9 @@ if (isDirectRun) {
       console.log(`[Skima Server] API running on http://${host ?? 'localhost'}:${PORT}`);
     });
   }).catch(err => {
-    console.error('[Skima Server] Failed to initialize database:', err);
+    // One line with the prefix: the desktop app shows the last such line as the reason.
+    console.error(`[Skima Server] Failed to start: ${err.message}`);
+    if (err.cause?.stack) console.error(err.cause.stack);
     process.exit(1);
   });
 }
