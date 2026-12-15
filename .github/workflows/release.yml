@@ -108,16 +108,29 @@ jobs:
       # a real check-in, marked source=canary and with a ci-canary-* ID, both excluded from
       # the metrics. It proves the release can report; a failed send exits non-zero and
       # stops the release. Whether the receiver stored it is checked outside CI.
+      # It goes to a separate analytics site (CHECKIN_CANARY_WEBSITE_ID) on the same
+      # receiver, so release data needs no cleaning (#184). Until that secret exists it
+      # goes to the real site, as before, with a warning.
       - name: Canary check-in (real send, excluded from metrics)
+        env:
+          CANARY_SITE: ${{ secrets.CHECKIN_CANARY_WEBSITE_ID }}
         run: |
           if [ -n "${SKIMA_DISABLE_CHECKIN+set}" ]; then
             echo "::error::SKIMA_DISABLE_CHECKIN must be unset in this step only"; exit 1
           fi
           BIN="$GITHUB_WORKSPACE/src-tauri/binaries/skima-server-x86_64-unknown-linux-gnu"
           ID="ci-canary-$GITHUB_RUN_ID"
+          SITE_ARGS=()
+          if [ -n "$CANARY_SITE" ]; then
+            SITE_ARGS=(--checkin-site "$CANARY_SITE")
+            WHERE="the canary site"
+          else
+            echo "::warning::secret CHECKIN_CANARY_WEBSITE_ID is not set: the canary goes to the real site"
+            WHERE="the real site"
+          fi
           cd "$(mktemp -d)"
-          PORT=11997 timeout 60 "$BIN" --db-path ./canary.db --install-source canary --checkin-now "$ID"
-          echo "Canary check-in sent: \`$ID\` (source=canary)" >> "$GITHUB_STEP_SUMMARY"
+          PORT=11997 timeout 60 "$BIN" --db-path ./canary.db --install-source canary --checkin-now "$ID" "${SITE_ARGS[@]}"
+          echo "Canary check-in sent to $WHERE: \`$ID\` (source=canary)" >> "$GITHUB_STEP_SUMMARY"
 
       # Checksums travel with the binaries so every consumer can verify the
       # artifact roundtrip (upload-artifact once corrupted a large binary's
@@ -390,6 +403,20 @@ jobs:
       # now and then with no output and passes on the next try with the same code.
       # macOS gets one more attempt (the step below); every other platform fails here.
       # --verbose in the macOS args prints what bundle_dmg.sh did if both attempts fail.
+      # Checked BEFORE tauri-action, which uploads the installer, its signature and the
+      # latest.json entry as soon as it has built them: a regression must stop the
+      # release before anything is published (#154). Same CLI and STATIC_VCRUNTIME as
+      # the real build; --no-bundle only compiles, and the real build reuses it.
+      - name: Executable does not need the VC++ runtime (before publishing)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          STATIC_VCRUNTIME: 'true'
+        run: |
+          npx --yes @tauri-apps/cli@2.10.1 build --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw 'tauri build --no-bundle failed' }
+          ./scripts/check-vcruntime.ps1
+
       - name: Build Tauri App
         id: tauri
         continue-on-error: ${{ startsWith(matrix.platform, 'macos') }}
@@ -450,21 +477,12 @@ jobs:
         env: *tauri-env
         with: *tauri-with
 
-      # A clean Windows has no Visual C++ redistributable, so an exe that imports
-      # VCRUNTIME140.dll does not start there ("VCRUNTIME140.dll was not found").
-      # rc.2 shipped like that: Tauri CLI 2.12 stopped setting STATIC_VCRUNTIME, which
-      # tauri-build 2.5 needs to link the runtime statically.
+      # Again on the executable that was published, in case the real build linked
+      # differently from the check above.
       - name: Executable does not need the VC++ runtime
         if: matrix.platform == 'windows-latest'
         shell: pwsh
-        run: |
-          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
-            -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe not found' }
-          $deps = & $dumpbin /nologo /dependents src-tauri\target\release\skima.exe | Out-String
-          Write-Host $deps
-          if ($deps -notmatch '(?im)^\s+kernel32\.dll\s*$') { throw 'could not read the import table' }
-          if ($deps -match '(?im)^\s+(vcruntime|msvcp)\S*\.dll\s*$') { throw "skima.exe imports $($Matches[1])*.dll: the VC++ runtime is not linked statically" }
+        run: ./scripts/check-vcruntime.ps1
 
   # Validate latest.json after all matrix jobs complete (issue #51).
   # tauri-action's per-platform uploads can leave the manifest with a partial
