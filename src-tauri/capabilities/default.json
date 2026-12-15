@@ -14,26 +14,6 @@
         { "url": "https://github.com/henfrydls/Skima/*" },
         { "url": "https://www.gnu.org/licenses/*" }
       ]
-    },
-    {
-      "identifier": "shell:allow-spawn",
-      "allow": [
-        {
-          "name": "binaries/skima-server",
-          "sidecar": true,
-          "args": true
-        }
-      ]
-    },
-    {
-      "identifier": "shell:allow-execute",
-      "allow": [
-        {
-          "name": "binaries/skima-server",
-          "sidecar": true,
-          "args": true
-        }
-      ]
     }
   ]
 }
