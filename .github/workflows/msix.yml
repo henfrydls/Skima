@@ -34,6 +34,7 @@ on:
       - 'src-tauri/src/**'
       - 'src-tauri/Cargo.toml'
       - 'server/scripts/build-sidecars.mjs'
+      - 'scripts/check-vcruntime.ps1'
 
 permissions:
   contents: read
@@ -170,14 +171,7 @@ jobs:
       # tauri-build 2.5 needs to link the runtime statically.
       - name: Executable does not need the VC++ runtime
         shell: pwsh
-        run: |
-          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
-            -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe not found' }
-          $deps = & $dumpbin /nologo /dependents src-tauri\target\release\skima.exe | Out-String
-          Write-Host $deps
-          if ($deps -notmatch '(?im)^\s+kernel32\.dll\s*$') { throw 'could not read the import table' }
-          if ($deps -match '(?im)^\s+(vcruntime|msvcp)\S*\.dll\s*$') { throw "skima.exe imports $($Matches[1])*.dll: the VC++ runtime is not linked statically" }
+        run: ./scripts/check-vcruntime.ps1
 
       - name: Lay the package out
         shell: pwsh

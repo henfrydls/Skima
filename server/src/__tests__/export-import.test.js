@@ -338,7 +338,9 @@ describe('Data portability endpoints', () => {
         data: { categories: [], skills: [{ id: 1, nombre: 'Orphan', categoriaId: 999 }] },
         fileName: 'broken.json',
       });
-      expect(res.status).toBe(500);
+      // The file's fault: 400 naming the collection (#168).
+      expect(res.status).toBe(400);
+      expect(res.body.collection).toBe('skills');
       // Rolled back: the originally-seeded data is untouched.
       expect(await prisma.category.count()).toBe(1);
       expect(await prisma.skill.count()).toBe(1);
@@ -420,6 +422,68 @@ describe('Data portability endpoints', () => {
       } finally {
         delete process.env.DEMO_MODE;
       }
+    });
+  });
+
+  // #168: say what is wrong with the file, and never store profiles that break pages.
+  describe('import errors name the collection', () => {
+    const base = () => ({ categories: [{ id: 1, nombre: 'Backend', abrev: 'BE' }], skills: [{ id: 1, nombre: 'Node.js', categoriaId: 1 }] });
+
+    it('refuses a role profile whose skills are not valid JSON, before wiping', async () => {
+      const res = await request(app).post('/api/import').send({
+        data: { ...base(), roleProfiles: [{ rol: 'Dev', skills: '{"1": "C"}' }, { rol: 'Broken', skills: '{not json' }] },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Invalid data format: roleProfiles[1] ("Broken") has skills that are not valid JSON');
+      expect(await prisma.collaborator.count()).toBe(1);
+    });
+
+    it('refuses a collection entry that is not a record', async () => {
+      const res = await request(app).post('/api/import').send({ data: { ...base(), collaborators: [null] } });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Invalid data format: collaborators[0] is not a record');
+    });
+
+    it('answers 400 naming the collection the database refused, and keeps the data', async () => {
+      const res = await request(app).post('/api/import').send({
+        data: { ...base(), skills: [{ id: 1, nombre: 'Node.js', categoriaId: 99 }] },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.collection).toBe('skills');
+      expect(res.body.message).toBe('Could not import skills: a record refers to another one that is not in the file.');
+      expect(await prisma.collaborator.count()).toBe(1);
+    });
+
+    it('names duplicates', async () => {
+      const res = await request(app).post('/api/import').send({
+        data: { ...base(), categories: [{ id: 1, nombre: 'A', abrev: 'A' }, { id: 1, nombre: 'B', abrev: 'B' }] },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Could not import categories: two records share an id or a value that must be unique.');
+    });
+  });
+
+  describe('a stored profile with broken skills', () => {
+    it('does not break GET /api/data or deleting a skill (#168)', async () => {
+      await prisma.roleProfile.create({ data: { rol: 'Developer', skills: '{broken' } });
+
+      const data = await request(app).get('/api/data');
+      expect(data.status).toBe(200);
+      expect(data.body.roleProfiles.Developer).toEqual({});
+
+      const del = await request(app).delete('/api/skills/1');
+      expect(del.status).toBeLessThan(500);
+    });
+  });
+
+  // #167: a fresh workspace does not inherit the old one's backup history.
+  describe('reset and replace clear the backup history', () => {
+    it('POST /api/reset-database empties the backup log', async () => {
+      await prisma.backupLog.create({ data: { type: 'export', recordCount: 5 } });
+      const res = await request(app).post('/api/reset-database');
+      expect(res.status).toBe(200);
+      expect(await prisma.backupLog.count()).toBe(0);
+      expect(await prisma.collaborator.count()).toBe(0);
     });
   });
 });

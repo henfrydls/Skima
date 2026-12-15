@@ -205,8 +205,8 @@ describe('dataDir', () => {
 // ============================================================
 
 describe('detectSource', () => {
-  it('returns "unknown" with no indicators', () => {
-    expect(detectSource()).toBe('unknown');
+  it('returns "server" for the server run by itself (no --install-source, not Docker)', () => {
+    expect(detectSource()).toBe('server');
   });
 
   it('returns "docker" when DOCKER=true', () => {
@@ -550,6 +550,27 @@ describe('maybeCheckin', () => {
 
     it('does not take the next flag as the ID', async () => {
       await run('--checkin-now', '--install-source', 'canary');
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mockExit).toHaveBeenCalledWith(1);
+    });
+
+    it('--checkin-site sends the canary to that site, through the build\'s URL (#184)', async () => {
+      const site = '11111111-2222-4333-8444-555555555555';
+      await run('--checkin-now', 'ci-canary-1', '--checkin-site', site);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch.mock.calls[0][0]).toBe('http://checkin.invalid/api/send');
+      expect(JSON.parse(fetch.mock.calls[0][1].body).payload.website).toBe(site);
+      expect(mockExit).toHaveBeenCalledWith(0);
+    });
+
+    it.each([['not-a-uuid'], ['--install-source']])('exits 1 without sending when --checkin-site is %s', async (value) => {
+      await run('--checkin-now', 'ci-canary-1', '--checkin-site', value);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mockExit).toHaveBeenCalledWith(1);
+    });
+
+    it('exits 1 without sending when --checkin-site has no value', async () => {
+      await run('--checkin-now', 'ci-canary-1', '--checkin-site');
       expect(fetch).not.toHaveBeenCalled();
       expect(mockExit).toHaveBeenCalledWith(1);
     });

@@ -140,7 +140,9 @@ export function detectSource() {
   const cliSource = parseCliArg('--install-source');
   if (cliSource) return cliSource;
   if (process.env.DOCKER === 'true') return 'docker';
-  return 'unknown';
+  // The desktop app always passes --install-source, and Docker sets DOCKER: this is the
+  // server run by itself (from the source, or a sidecar started by hand).
+  return 'server';
 }
 
 export function getVersion() {
@@ -229,13 +231,20 @@ function checkinNowFailed(reason) {
 // The CI canary: send once, now, with the given ID, and report it through the exit code.
 // Every way it cannot send is a failure here, never a silent no-op, so a broken build
 // turns the job red instead of passing.
-export async function checkinNow(id) {
+//
+// `site` (--checkin-site) sends it to another analytics site on the same receiver, so
+// release canaries stay out of the real copies' data (#184). The build's own URL and
+// site must still be configured: that is what the canary proves.
+const SITE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function checkinNow(id, site = null) {
   if (!id || id.startsWith('--')) return checkinNowFailed('it needs an ID');
+  if (site !== null && !SITE_ID.test(site)) return checkinNowFailed('--checkin-site needs a website ID (a UUID)');
   if (isDisabled()) return checkinNowFailed('SKIMA_DISABLE_CHECKIN is set');
   if (process.env.DEMO_MODE === 'true') return checkinNowFailed('demo mode never sends');
   if (!isConfigured()) return checkinNowFailed('this build has no check-in URL and website ID');
   try {
-    await sendCheckin(buildData(id, detectSource()), getCheckinUrl());
+    await sendCheckin(buildData(id, detectSource()), getCheckinUrl(), site || undefined);
   } catch (err) {
     return checkinNowFailed(err.message);
   }
@@ -245,7 +254,8 @@ export async function checkinNow(id) {
 
 export async function maybeCheckin({ isSetup = false, upgradesStartOff = UPGRADES_START_OFF } = {}) {
   if (hasCliFlag('--checkin-now')) {
-    const code = await checkinNow(parseCliArg('--checkin-now'));
+    const site = hasCliFlag('--checkin-site') ? (parseCliArg('--checkin-site') ?? '') : null;
+    const code = await checkinNow(parseCliArg('--checkin-now'), site);
     if (!hasCliFlag('--port')) process.exit(code);
     return;
   }

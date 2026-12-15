@@ -95,7 +95,10 @@ function isPlatformNotInManifestError(err) {
  * UpdateProvider - Wraps the app to enable Tauri auto-update.
  *
  * State machine:
- *   idle → checking → (up-to-date | available | error)
+ *   idle → checking → (up-to-date | available | check-failed)
+ *   A failed check never opens the modal: at start-up nobody asked for it (an
+ *   offline laptop should not see "Update failed"), and a manual check already
+ *   shows a toast. Settings → About shows the last failure (#159).
  *   available → downloading → installing → (relaunch) | error | manual-only
  *
  * `manual-only` fires when the user clicks "Update now" on a Linux .deb / .rpm
@@ -182,7 +185,7 @@ export function UpdateProvider({ children }) {
         return;
       }
       setError(e?.message || String(e));
-      setState('error');
+      setState('check-failed');
       if (!silent) toast.error('Could not check for updates');
     }
   }, [isStoreInstall]);

@@ -6,7 +6,7 @@ import { CardSkeleton } from '../components/common';
 import { GoalAccordion } from '../components/development';
 import { API_BASE } from '../lib/apiBase';
 import { PLAN_STATUS_BADGES } from '../lib/developmentConstants';
-import { formatDateOnly } from '../lib/dateOnly';
+import { formatDateOnly, daysUntil } from '../lib/dateOnly';
 import { planProgress, isGoalDone, countableGoals } from '../lib/developmentProgress';
 
 /**
@@ -48,9 +48,10 @@ export default function DevelopmentPlanDetail() {
   // shifts in negative-offset timezones (issue #73).
   const formatDate = (dateStr) => (dateStr ? formatDateOnly(dateStr) : null);
 
-  const daysRemaining = plan?.endDate
-    ? Math.max(0, Math.ceil((new Date(plan.endDate) - new Date()) / (1000 * 60 * 60 * 24)))
-    : null;
+  // Calendar days from today to the end date: negative once it has passed. A closed
+  // plan (completed or cancelled) has no countdown (#180).
+  const isClosed = plan?.status === 'completed' || plan?.status === 'cancelled';
+  const daysRemaining = plan?.endDate && !isClosed ? daysUntil(plan.endDate) : null;
 
   // --- Loading / Error ---
   if (loading) {
@@ -193,10 +194,14 @@ export default function DevelopmentPlanDetail() {
           </div>
           {daysRemaining !== null && (
             <div className="flex items-center gap-2">
-              <Clock size={16} className="text-amber-500" />
+              <Clock size={16} className={daysRemaining < 0 ? 'text-critical' : 'text-amber-500'} />
               <div>
-                <p className="text-sm font-medium text-gray-700">{daysRemaining}</p>
-                <p className="text-xs text-gray-400">Days left</p>
+                <p className={`text-sm font-medium ${daysRemaining < 0 ? 'text-critical' : 'text-gray-700'}`}>
+                  {daysRemaining === 0 ? 'Today' : Math.abs(daysRemaining)}
+                </p>
+                <p className="text-xs text-gray-400">
+                  {daysRemaining === 0 ? 'Due' : daysRemaining < 0 ? `Day${daysRemaining === -1 ? '' : 's'} overdue` : `Day${daysRemaining === 1 ? '' : 's'} left`}
+                </p>
               </div>
             </div>
           )}

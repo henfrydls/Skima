@@ -1,4 +1,5 @@
 import express from 'express';
+import { readProfileSkills, isValidProfileSkills } from './profileSkills.js';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
@@ -10,10 +11,11 @@ import authRoutes, { checkRateLimit } from './routes/auth.js';
 import evolutionRoutes from './routes/evolution.js';
 import demoRoutes, { DEMO_ADMIN_PASSWORD } from './routes/demo.js';
 import developmentRoutes from './routes/development.js';
-import { authMiddleware, hasValidToken } from './middleware/auth.js';
+import { authMiddleware, hasValidToken, issueToken } from './middleware/auth.js';
 import { demoModeMiddleware } from './middleware/demo.js';
+import { errorHandler, isImportPath } from './middleware/errors.js';
 import { requireApiHeader, DESKTOP_ORIGINS } from './middleware/apiHeader.js';
-import { hostCheck } from './middleware/hostCheck.js';
+import { hostCheck, hostNotice } from './middleware/hostCheck.js';
 import { listen, listenHost } from './listenHost.js';
 
 // Re-export prisma for any routes that still import from index
@@ -70,11 +72,11 @@ export function createApp() {
   // which only the origins above pass. So every state change, and the reads that
   // carry the whole database or the check-in ID, require it.
   app.use('/api', requireApiHeader);
-  // The import route carries a full-database backup, which easily exceeds the
-  // default 1mb cap — otherwise you could export a backup you can't re-import.
-  // body-parser skips the global 1mb parser below once this one reads the body.
-  app.use('/api/import', express.json({ limit: '25mb' }));
-  app.use(express.json({ limit: '1mb' }));
+  // Every body is capped at 1mb, except the import route's: it carries a whole
+  // backup and reads its own body (up to 25mb) only after authMiddleware lets the
+  // request through, so a large body is never parsed for an unauthorized caller.
+  const json1mb = express.json({ limit: '1mb' });
+  app.use((req, res, next) => (isImportPath(req.path) ? next() : json1mb(req, res, next)));
   app.use(cookieParser());
 
   // Demo mode: block destructive operations when DEMO_MODE=true
@@ -175,7 +177,7 @@ export function createApp() {
       // Replacing the demo wipes every table. The admin may always do it. Without a
       // token, only while the demo is all the install holds and its password is the
       // demo's own (public) one, as the demo invites.
-      if (isInDemoMode && !hasValidToken(req)) {
+      if (isInDemoMode && !(await hasValidToken(req))) {
         if (hasRealPeople) {
           return res.status(401).json({ message: 'Sign in to replace this data.', code: 'AUTH_REQUIRED' });
         }
@@ -216,6 +218,8 @@ export function createApp() {
           prisma.snapshot.deleteMany(),
           prisma.skill.deleteMany(),
           prisma.category.deleteMany(),
+          // A new workspace starts with no backup history from the old one (#167).
+          prisma.backupLog.deleteMany(),
         ]);
       }
 
@@ -246,7 +250,10 @@ export function createApp() {
         isDemo: false,
         companyName: config.companyName,
         adminName: config.adminName,
-        hasPassword: !!config.adminPassword
+        hasPassword: !!config.adminPassword,
+        // Setup replaces the password, which ends any demo session: sign the new admin
+        // in right away instead of asking for the password they just chose.
+        token: issueToken(config.adminPassword),
       });
     } catch (error) {
       console.error('Error setting up system:', error);
@@ -298,7 +305,10 @@ export function createApp() {
         success: true,
         companyName: updated.companyName,
         adminName: updated.adminName,
-        hasPassword: !!updated.adminPassword
+        hasPassword: !!updated.adminPassword,
+        // A password change ends every earlier session, this one included: hand the
+        // admin who made it a fresh token so they stay signed in.
+        ...(adminPassword !== undefined && { token: issueToken(updated.adminPassword) }),
       });
     } catch (error) {
       console.error('Error updating config:', error);
@@ -369,7 +379,7 @@ export function createApp() {
       const activeSkillIds = new Set(skills.map(s => s.id));
       const roleProfiles = {};
       roleProfilesRaw.forEach(p => {
-        roleProfiles[p.rol] = typeof p.skills === 'string' ? JSON.parse(p.skills) : p.skills;
+        roleProfiles[p.rol] = readProfileSkills(p.skills);
       });
 
       // Pre-compute lookup maps to avoid N+1 deep includes
@@ -491,8 +501,11 @@ export function createApp() {
   app.post('/api/collaborators', authMiddleware, async (req, res) => {
     try {
       // esDemo is never taken from the client: only seeding the demo sets it.
-      const { nombre, rol, skills } = req.body;
+      const { nombre, rol, skills, email } = req.body;
 
+      if (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) {
+        return res.status(400).json({ message: 'Email must be text under 254 characters' });
+      }
       if (!nombre || typeof nombre !== 'string' || nombre.trim().length === 0) {
         return res.status(400).json({ message: 'Collaborator name is required' });
       }
@@ -506,7 +519,9 @@ export function createApp() {
       const collaborator = await prisma.collaborator.create({
         data: {
           nombre,
-          rol
+          rol,
+          // The email typed in "New Collaborator" was dropped (#163).
+          ...(typeof email === 'string' && email.trim() && { email: email.trim() })
         }
       });
 
@@ -531,6 +546,7 @@ export function createApp() {
         id: collaborator.id,
         nombre: collaborator.nombre,
         rol: collaborator.rol,
+        email: collaborator.email,
         esDemo: collaborator.esDemo,
         skills: skills || {}
       });
@@ -553,15 +569,19 @@ export function createApp() {
 
       const demoIds = demoCollaborators.map(c => c.id);
 
-      // Delete assessments first (foreign key constraint)
-      await prisma.assessment.deleteMany({
-        where: { collaboratorId: { in: demoIds } }
-      });
-
-      // Delete collaborators
-      await prisma.collaborator.deleteMany({
-        where: { id: { in: demoIds } }
-      });
+      // Everything that points at a demo collaborator without a cascade goes first,
+      // in one transaction so a failure leaves the demo whole (#165). Goals and
+      // actions cascade from plans; objectives, reviews and notes from collaborators.
+      const mine = { collaboratorId: { in: demoIds } };
+      await prisma.$transaction([
+        prisma.developmentPlan.deleteMany({ where: mine }),
+        prisma.assessment.deleteMany({ where: mine }),
+        prisma.evaluationSession.deleteMany({ where: mine }),
+        prisma.kPI.deleteMany({ where: mine }),
+        // A KPI of someone else linked to a demo objective keeps going, unlinked.
+        prisma.kPI.updateMany({ where: { objective: mine }, data: { objectiveId: null } }),
+        prisma.collaborator.deleteMany({ where: { id: { in: demoIds } } }),
+      ]);
 
       res.json({
         collaborators: [],
@@ -637,29 +657,32 @@ export function createApp() {
   // POST /api/reset-database - Wipe all data and return to setup
   app.post('/api/reset-database', authMiddleware, async (req, res) => {
     try {
-      // Delete new people development tables first (FK dependencies)
-      await prisma.developmentAction.deleteMany();
-      await prisma.developmentGoal.deleteMany();
-      await prisma.developmentPlan.deleteMany();
-      await prisma.checkIn.deleteMany();
-      await prisma.keyResult.deleteMany();
-      await prisma.objective.deleteMany();
-      await prisma.timePeriod.deleteMany();
-      await prisma.reviewSkillRating.deleteMany();
-      await prisma.review.deleteMany();
-      await prisma.reviewCycle.deleteMany();
-      await prisma.kPIEntry.deleteMany();
-      await prisma.kPI.deleteMany();
-      await prisma.checkInNote.deleteMany();
-      // Original tables
-      await prisma.assessment.deleteMany();
-      await prisma.evaluationSession.deleteMany();
-      await prisma.collaborator.deleteMany();
-      await prisma.roleProfile.deleteMany();
-      await prisma.snapshot.deleteMany();
-      await prisma.skill.deleteMany();
-      await prisma.category.deleteMany();
-      await prisma.systemConfig.deleteMany();
+      // All or nothing, children before parents. The backup history goes too: the
+      // fresh workspace must not list exports and restores of the old one (#167).
+      await prisma.$transaction([
+        prisma.developmentAction.deleteMany(),
+        prisma.developmentGoal.deleteMany(),
+        prisma.developmentPlan.deleteMany(),
+        prisma.checkIn.deleteMany(),
+        prisma.keyResult.deleteMany(),
+        prisma.objective.deleteMany(),
+        prisma.timePeriod.deleteMany(),
+        prisma.reviewSkillRating.deleteMany(),
+        prisma.review.deleteMany(),
+        prisma.reviewCycle.deleteMany(),
+        prisma.kPIEntry.deleteMany(),
+        prisma.kPI.deleteMany(),
+        prisma.checkInNote.deleteMany(),
+        prisma.assessment.deleteMany(),
+        prisma.evaluationSession.deleteMany(),
+        prisma.collaborator.deleteMany(),
+        prisma.roleProfile.deleteMany(),
+        prisma.snapshot.deleteMany(),
+        prisma.skill.deleteMany(),
+        prisma.category.deleteMany(),
+        prisma.backupLog.deleteMany(),
+        prisma.systemConfig.deleteMany(),
+      ]);
 
       res.json({ success: true });
     } catch (error) {
@@ -865,7 +888,7 @@ export function createApp() {
         // Clean up role profiles that reference this skill
         const profiles = await tx.roleProfile.findMany();
         for (const profile of profiles) {
-          const skills = typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills;
+          const skills = readProfileSkills(profile.skills);
           if (skills[String(skillId)]) {
             delete skills[String(skillId)];
             await tx.roleProfile.update({
@@ -917,6 +940,22 @@ export function createApp() {
     { key: 'kpiEntries', model: 'kPIEntry' },
   ];
 
+  // A collection of an imported file that the database refused. Nothing is kept:
+  // the restore transaction rolls back.
+  class ImportCollectionError extends Error {
+    constructor(collection, cause) {
+      const reasons = {
+        P2002: 'two records share an id or a value that must be unique',
+        P2003: 'a record refers to another one that is not in the file',
+      };
+      const reason = reasons[cause?.code]
+        || (cause?.name === 'PrismaClientValidationError' ? 'a record has a missing field or a field of the wrong type' : 'a record could not be saved');
+      super(`Could not import ${collection}: ${reason}.`);
+      this.collection = collection;
+      this.cause = cause;
+    }
+  }
+
   // How many pre-restore snapshots to retain on disk (oldest pruned first).
   const SNAPSHOT_RETENTION = 10;
 
@@ -962,7 +1001,7 @@ export function createApp() {
   // Restores every collection present in the payload. A legacy v1.0 backup (only
   // categories/skills/collaborators/assessments/snapshots) imports cleanly — the
   // newer collections are simply absent and skipped.
-  app.post('/api/import', authMiddleware, async (req, res) => {
+  app.post('/api/import', authMiddleware, express.json({ limit: '25mb' }), async (req, res) => {
     const { data, fileName, sourceExportDate, sourceVersion } = req.body;
     // Provenance comes from an uploaded (possibly hand-edited or third-party)
     // file, so sanitize it: cap the strings, and coerce a bad date to null
@@ -982,6 +1021,19 @@ export function createApp() {
         if (data[key] !== undefined && !Array.isArray(data[key])) {
           return res.status(400).json({ message: `Invalid data format: ${key} must be an array` });
         }
+        const bad = (data[key] || []).findIndex((row) => !row || typeof row !== 'object' || Array.isArray(row));
+        if (bad !== -1) {
+          return res.status(400).json({ message: `Invalid data format: ${key}[${bad}] is not a record` });
+        }
+      }
+      // A role profile whose skills are not a JSON object would break every page
+      // that reads profiles after the restore (#168).
+      const badProfile = (data.roleProfiles || []).findIndex((p) => !isValidProfileSkills(p.skills));
+      if (badProfile !== -1) {
+        const name = data.roleProfiles[badProfile].rol;
+        return res.status(400).json({
+          message: `Invalid data format: roleProfiles[${badProfile}]${typeof name === 'string' ? ` ("${name.slice(0, 80)}")` : ''} has skills that are not valid JSON`,
+        });
       }
 
       // Pre-restore safety snapshot: dump the CURRENT state to a file before the
@@ -1023,8 +1075,12 @@ export function createApp() {
         for (const { key, model } of BACKUP_MODELS) {
           const rows = data[key];
           if (Array.isArray(rows) && rows.length > 0) {
-            const { count } = await tx[model].createMany({ data: rows });
-            recordsInserted += count;
+            try {
+              const { count } = await tx[model].createMany({ data: rows });
+              recordsInserted += count;
+            } catch (err) {
+              throw new ImportCollectionError(key, err);
+            }
           }
         }
         // Log the restore as the LAST statement in the transaction. BackupLog is
@@ -1055,6 +1111,10 @@ export function createApp() {
         });
       } catch (logErr) {
         console.error('[API] restore failure log failed:', logErr.message);
+      }
+      // A record the file got wrong is the file's problem: say which collection.
+      if (error instanceof ImportCollectionError) {
+        return res.status(400).json({ message: error.message, collection: error.collection });
       }
       res.status(500).json({ message: 'Error importing data' });
     }
@@ -1115,7 +1175,7 @@ export function createApp() {
       // Transform to { "UX Designer": { "1": "C", ... }, ... }
       const result = {};
       profiles.forEach(p => {
-        result[p.rol] = typeof p.skills === 'string' ? JSON.parse(p.skills) : p.skills;
+        result[p.rol] = readProfileSkills(p.skills);
       });
       res.json(result);
     } catch (error) {
@@ -1132,7 +1192,7 @@ export function createApp() {
       if (!profile) {
         return res.status(404).json({ message: 'Profile not found' });
       }
-      res.json(typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills);
+      res.json(readProfileSkills(profile.skills));
     } catch (error) {
       console.error('[API] GET /api/role-profiles/:rol failed:', error);
       res.status(500).json({ message: 'Error fetching role profile' });
@@ -1162,7 +1222,7 @@ export function createApp() {
       res.json({
         id: profile.id,
         rol: profile.rol,
-        skills: typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills
+        skills: readProfileSkills(profile.skills)
       });
     } catch (error) {
       console.error('[API] PUT /api/role-profiles/:rol failed:', error);
@@ -1249,7 +1309,7 @@ export function createApp() {
       res.json({
         id: profile.id,
         rol: profile.rol,
-        skills: typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills
+        skills: readProfileSkills(profile.skills)
       });
     } catch (error) {
       console.error('[API] POST /api/role-profiles failed:', error);
@@ -1309,7 +1369,7 @@ export function createApp() {
 
       const roleProfile = await prisma.roleProfile.findUnique({ where: { rol: collab.rol } });
       const profileSkills = roleProfile 
-        ? (typeof roleProfile.skills === 'string' ? JSON.parse(roleProfile.skills) : roleProfile.skills)
+        ? (readProfileSkills(roleProfile.skills))
         : {};
 
       // Validate and upsert each assessment
@@ -1509,7 +1569,7 @@ export function createApp() {
       // Get role profile for criticidad
       const roleProfile = await prisma.roleProfile.findUnique({ where: { rol: collab.rol } });
       const profileSkills = roleProfile 
-        ? (typeof roleProfile.skills === 'string' ? JSON.parse(roleProfile.skills) : roleProfile.skills)
+        ? (readProfileSkills(roleProfile.skills))
         : {};
 
       // Detect role change: compare current role with last evaluation's snapshot
@@ -1631,11 +1691,20 @@ export function createApp() {
         return res.status(404).json({ message: 'Evaluation not found' });
       }
 
-      await prisma.assessment.deleteMany({
-        where: { evaluationSessionId: session.id }
+      // All or nothing, and "last evaluated" moves back to the latest evaluation left
+      // (or none) instead of pointing at the deleted one (#164).
+      await prisma.$transaction(async (tx) => {
+        await tx.assessment.deleteMany({ where: { evaluationSessionId: session.id } });
+        await tx.evaluationSession.delete({ where: { id: session.id } });
+        const latest = await tx.evaluationSession.findFirst({
+          where: { collaboratorId: session.collaboratorId },
+          orderBy: { evaluatedAt: 'desc' },
+        });
+        await tx.collaborator.update({
+          where: { id: session.collaboratorId },
+          data: { lastEvaluated: latest?.evaluatedAt ?? null },
+        });
       });
-
-      await prisma.evaluationSession.delete({ where: { uuid } });
 
       res.json({ success: true });
     } catch (error) {
@@ -1659,6 +1728,11 @@ export function createApp() {
       }
     });
   }
+
+  // Last: any error passed to next() (a malformed or oversized body, or an
+  // unexpected throw) becomes a short JSON answer. Express's default handler
+  // would send an HTML page with the stack trace and absolute paths.
+  app.use(errorHandler);
 
   return app;
 }
@@ -1698,6 +1772,8 @@ if (isDirectRun) {
     const host = listenHost();
     listen(app, PORT, host, () => {
       console.log(`[Skima Server] API running on http://${host ?? 'localhost'}:${PORT}`);
+      const notice = hostNotice();
+      if (notice) console.log(notice);
     });
   }).catch(err => {
     console.error('[Skima Server] Failed to initialize database:', err);

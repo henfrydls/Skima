@@ -1,4 +1,5 @@
 import express from 'express';
+import { readProfileSkills } from '../profileSkills.js';
 import { prisma } from '../db.js';
 
 const router = express.Router();
@@ -165,7 +166,7 @@ router.get('/', async (req, res) => {
     const profileMap = new Map();
     roleProfilesResult.forEach(p => {
       try {
-        const skillsObj = typeof p.skills === 'string' ? JSON.parse(p.skills) : p.skills;
+        const skillsObj = readProfileSkills(p.skills);
         profileMap.set(p.rol, skillsObj);
       } catch (e) {
         console.error('Error parsing role profile skills:', e);

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from './helpers/request.js';
 import { createApp, prisma } from '../index.js';
 
@@ -282,6 +282,47 @@ describe('Evaluation endpoints', () => {
       expect(session).toBeNull();
       const linked = await prisma.assessment.findMany({ where: { evaluationSessionId: { not: null } } });
       expect(linked.length).toBe(0);
+    });
+
+    it('moves "last evaluated" back to the latest evaluation left, or clears it (#164)', async () => {
+      const first = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 2, frecuencia: 'S' } } });
+      await prisma.evaluationSession.update({
+        where: { uuid: first.body.uuid },
+        data: { evaluatedAt: new Date('2026-01-10T00:00:00Z') },
+      });
+      const second = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' } } });
+
+      await request(app).delete(`/api/evaluations/${second.body.uuid}`);
+      const afterOne = await prisma.collaborator.findUnique({ where: { id: collab.id } });
+      expect(afterOne.lastEvaluated.toISOString()).toBe('2026-01-10T00:00:00.000Z');
+
+      await request(app).delete(`/api/evaluations/${first.body.uuid}`);
+      const afterBoth = await prisma.collaborator.findUnique({ where: { id: collab.id } });
+      expect(afterBoth.lastEvaluated).toBeNull();
+    });
+
+    it('changes nothing when part of the delete fails', async () => {
+      const created = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' } } });
+      const before = await prisma.assessment.count({ where: { evaluationSession: { uuid: created.body.uuid } } });
+      const realTx = prisma.$transaction.bind(prisma);
+      // The route's transaction, made to fail after its first delete.
+      const spy = vi.spyOn(prisma, '$transaction').mockImplementationOnce(() => realTx(async (tx) => {
+        await tx.assessment.deleteMany({ where: { evaluationSession: { uuid: created.body.uuid } } });
+        throw new Error('disk I/O error');
+      }));
+
+      const res = await request(app).delete(`/api/evaluations/${created.body.uuid}`);
+
+      expect(res.status).toBe(500);
+      expect(spy).toHaveBeenCalled();
+      expect(await prisma.evaluationSession.findUnique({ where: { uuid: created.body.uuid } })).not.toBeNull();
+      expect(await prisma.assessment.count({ where: { evaluationSession: { uuid: created.body.uuid } } })).toBe(before);
     });
 
     it('returns 404 for an unknown uuid', async () => {

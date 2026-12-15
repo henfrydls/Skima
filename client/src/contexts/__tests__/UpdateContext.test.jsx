@@ -122,7 +122,7 @@ describe('UpdateContext', () => {
       });
     });
 
-    it('transitions to "error" on check failure (after exhausting retries)', async () => {
+    it('transitions to "check-failed" on check failure (after exhausting retries), without the modal', async () => {
       // checkNow now retries 3x with 1.5s + 3s backoff (~4.5s total) before
       // surfacing the error. Disable auto-check so it doesn't add an extra
       // call during the longer wait window.
@@ -133,10 +133,12 @@ describe('UpdateContext', () => {
       await act(async () => { screen.getByTestId('check').click(); });
 
       await waitFor(() => {
-        expect(screen.getByTestId('state').textContent).toBe('error');
+        expect(screen.getByTestId('state').textContent).toBe('check-failed');
       }, { timeout: 8000 });
       // 3 attempts (1 initial + 2 retries before giving up)
       expect(mockCheck).toHaveBeenCalledTimes(3);
+      expect(screen.getByTestId('error').textContent).toBe('Network error');
+      expect(screen.queryByTestId('update-modal')).not.toBeInTheDocument();
     }, 10_000);
 
     it('succeeds on the second retry after one transient failure', async () => {
