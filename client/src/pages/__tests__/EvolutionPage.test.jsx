@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 // EvolutionChart restarts its draw animation whenever its `data` prop changes
@@ -11,7 +11,6 @@ vi.mock('../../components/evolution/EvolutionChart', () => ({
     return <div data-testid="chart" />;
   },
 }));
-vi.mock('../../components/evolution/EvolutionList', () => ({ default: () => null }));
 
 const apiData = {
   chartData: [
@@ -56,6 +55,46 @@ describe('EvolutionPage', () => {
 
     expect(chartProps.length).toBeGreaterThan(1);
     expect(chartProps.every((p) => p.data === first)).toBe(true);
+  });
+
+  it('explains why rising collaborators are not counted in Top Growth', () => {
+    const improving = { growth: 0.5, growthTrend: 'up', currentScore: 2.5, sparkline: [2.5] };
+    hookState = {
+      ...hookState,
+      data: {
+        ...apiData,
+        employees: [
+          { ...improving, id: 1, name: 'Alex', role: 'Design', isNewHire: true },
+          { ...improving, id: 2, name: 'Sam', role: 'Engineering', insufficientData: true },
+        ],
+      },
+    };
+
+    renderPage();
+
+    expect(screen.getByText('No eligible collaborators with positive growth')).toBeInTheDocument();
+    const alex = screen.getByRole('row', { name: /alex/i });
+    expect(within(alex).getByText('Not counted for Top Growth: new hire')).toBeInTheDocument();
+    const sam = screen.getByRole('row', { name: /sam/i });
+    expect(within(sam).getByText('Not counted for Top Growth: fewer than two evaluations')).toBeInTheDocument();
+  });
+
+  it('still shows the selected collaborator when an eligible improver is present', () => {
+    hookState = {
+      ...hookState,
+      data: {
+        ...apiData,
+        employees: [
+          { id: 1, name: 'Alex', role: 'Design', growth: 0.5, growthTrend: 'up', currentScore: 2.5, sparkline: [2.5] },
+        ],
+        insights: { topImprover: { name: 'Alex', growth: 0.5 } },
+      },
+    };
+
+    renderPage();
+
+    expect(screen.getByText('Positive impact on the team')).toBeInTheDocument();
+    expect(screen.queryByText(/not counted for top growth/i)).not.toBeInTheDocument();
   });
 
   it('passes new chart data when the data changes', () => {
