@@ -410,7 +410,7 @@ function ConfirmArchiveModal({ isOpen, onClose, onConfirm, category, skills, isL
 
 // Main Component
 export default function CategoriesTab() {
-  const { isAuthenticated, getHeaders, login } = useAuth();
+  const { isAuthenticated, authFetch, login } = useAuth();
   const [categories, setCategories] = useState([]);
   const [skills, setSkills] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -494,9 +494,8 @@ export default function CategoriesTab() {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/categories`, {
+        const res = await authFetch(`${API_BASE}/api/categories`, {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data)
         });
         
@@ -528,9 +527,8 @@ export default function CategoriesTab() {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/categories/${editingCategory.id}`, {
+        const res = await authFetch(`${API_BASE}/api/categories/${editingCategory.id}`, {
           method: 'PUT',
-          headers: getHeaders(),
           body: JSON.stringify(data)
         });
         
@@ -600,9 +598,8 @@ export default function CategoriesTab() {
     setTimeout(async () => {
       if (!isUndone) {
          try {
-            const res = await fetch(`${API_BASE}/api/categories/${category.id}`, {
+            const res = await authFetch(`${API_BASE}/api/categories/${category.id}`, {
               method: 'DELETE',
-              headers: getHeaders()
             });
             if (!res.ok) {
               if (res.status === 403) {
@@ -636,9 +633,8 @@ export default function CategoriesTab() {
   const handleRestore = async (category) => {
     return withAuth(async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/categories/${category.id}/restore`, {
+        const res = await authFetch(`${API_BASE}/api/categories/${category.id}/restore`, {
           method: 'PUT',
-          headers: getHeaders()
         });
         
         if (res.status === 401) {
@@ -690,12 +686,8 @@ export default function CategoriesTab() {
 
     // Persist to API
     const order = newCategories.map(c => c.id);
-    fetch(`${API_BASE}/api/categories/reorder`, {
+    authFetch(`${API_BASE}/api/categories/reorder`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getHeaders()
-      },
       body: JSON.stringify({ order })
     }).then(() => invalidatePreload())
       .catch(err => console.error('Error saving order:', err));

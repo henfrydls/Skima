@@ -222,7 +222,7 @@ function CategoryAccordion({ category, skills, onEditSkill, onAddSkill, onDelete
 // Main Component
 export default function SkillsTab({ isActive = false }) {
   const [, setSearchParams] = useSearchParams();
-  const { isAuthenticated, getHeaders, login } = useAuth();
+  const { isAuthenticated, authFetch, login } = useAuth();
   const [categories, setCategories] = useState([]);
   const [skills, setSkills] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -333,9 +333,8 @@ export default function SkillsTab({ isActive = false }) {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/skills`, {
+        const res = await authFetch(`${API_BASE}/api/skills`, {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify({
             ...data,
             categoriaId: newSkillCategory || data.categoriaId
@@ -369,9 +368,8 @@ export default function SkillsTab({ isActive = false }) {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/skills/${editingSkill.id}`, {
+        const res = await authFetch(`${API_BASE}/api/skills/${editingSkill.id}`, {
           method: 'PUT',
-          headers: getHeaders(),
           body: JSON.stringify(data)
         });
         
@@ -398,9 +396,8 @@ export default function SkillsTab({ isActive = false }) {
 
   const executeDelete = async (skill) => {
       try {
-        const res = await fetch(`${API_BASE}/api/skills/${skill.id}`, {
+        const res = await authFetch(`${API_BASE}/api/skills/${skill.id}`, {
           method: 'DELETE',
-          headers: getHeaders()
         });
         if (!res.ok) {
           if (res.status === 403) {

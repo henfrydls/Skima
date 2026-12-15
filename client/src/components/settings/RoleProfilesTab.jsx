@@ -158,7 +158,7 @@ function NewRoleModal({ isOpen, onClose, onCreateRole, existingRoles }) {
 }
 
 // Edit Role Modal Component (Rename)
-function EditRoleModal({ isOpen, onClose, onRename, currentName, existingRoles, getHeaders }) {
+function EditRoleModal({ isOpen, onClose, onRename, currentName, existingRoles, authFetch }) {
   const [newName, setNewName] = useState(currentName || '');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -185,12 +185,8 @@ function EditRoleModal({ isOpen, onClose, onRename, currentName, existingRoles, 
     
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_BASE}/api/role-profiles/${encodeURIComponent(currentName)}/rename`, {
+      const response = await authFetch(`${API_BASE}/api/role-profiles/${encodeURIComponent(currentName)}/rename`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getHeaders()
-        },
         body: JSON.stringify({ newName: newName.trim() })
       });
       
@@ -382,7 +378,7 @@ function CriticidadLegend() {
 
 // Main component
 export default function RoleProfilesTab({ isActive = true, onDirtyChange, onDataChange }) {
-  const { getHeaders } = useAuth();
+  const { authFetch } = useAuth();
   const [searchParams] = useSearchParams();
   const [roles, setRoles] = useState([]);
   
@@ -514,12 +510,8 @@ export default function RoleProfilesTab({ isActive = true, onDirtyChange, onData
 
     // Persist to DB immediately
     try {
-      const response = await fetch(`${API_BASE}/api/role-profiles/${encodeURIComponent(roleName)}`, {
+      const response = await authFetch(`${API_BASE}/api/role-profiles/${encodeURIComponent(roleName)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getHeaders()
-        },
         body: JSON.stringify(defaults)
       });
       if (!response.ok) throw new Error('Error creating role');
@@ -649,12 +641,8 @@ export default function RoleProfilesTab({ isActive = true, onDirtyChange, onData
     setIsSaving(true);
     try {
       // Call API to persist
-      const response = await fetch(`${API_BASE}/api/role-profiles/${encodeURIComponent(selectedRole)}`, {
+      const response = await authFetch(`${API_BASE}/api/role-profiles/${encodeURIComponent(selectedRole)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getHeaders()
-        },
         body: JSON.stringify(requirements)
       });
       
@@ -1151,7 +1139,7 @@ export default function RoleProfilesTab({ isActive = true, onDirtyChange, onData
         onRename={handleRename}
         currentName={editRoleModal.roleName}
         existingRoles={roles}
-        getHeaders={getHeaders}
+        authFetch={authFetch}
       />
 
       {/* Sticky Footer for Save Actions - Only visible when dirty (matches EvaluationsTab style) */}

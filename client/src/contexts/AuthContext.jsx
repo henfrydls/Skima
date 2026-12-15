@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE } from '../lib/apiBase';
 
 const AuthContext = createContext(null);
@@ -13,19 +13,38 @@ const AuthContext = createContext(null);
  * - login: (token) => void
  * - logout: () => void
  * - getHeaders: () => headers object with Authorization
- * - authFetch: Wrapper around fetch that intercepts 401s
+ * - authFetch: Wrapper around fetch. On a 401 it asks the admin to sign in again
+ *   (sessionExpired) and, once they do, repeats the request with the new token, so
+ *   a save is not lost to an expired session. Cancelling throws SESSION_EXPIRED.
+ * - cancelSignIn: () => void - the admin declined to sign in again
  */
 export function AuthProvider({ children, config }) {
   const [token, setToken] = useState(() => {
     return localStorage.getItem('auth_token') || null;
   });
   const [sessionExpired, setSessionExpired] = useState(false);
+  // Requests waiting for the admin to sign in again after a 401: { resolve, reject }.
+  const waiting = useRef([]);
+  // The token requests should use now (state lags one render behind a login).
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   const login = (newToken) => {
+    tokenRef.current = newToken;
     setToken(newToken);
     setSessionExpired(false);
     localStorage.setItem('auth_token', newToken);
+    const pending = waiting.current;
+    waiting.current = [];
+    pending.forEach(({ resolve }) => resolve(newToken));
   };
+
+  const cancelSignIn = useCallback(() => {
+    setSessionExpired(false);
+    const pending = waiting.current;
+    waiting.current = [];
+    pending.forEach(({ reject }) => reject(new Error('SESSION_EXPIRED')));
+  }, []);
 
   const logout = useCallback(() => {
     setToken(null);
@@ -49,33 +68,29 @@ export function AuthProvider({ children, config }) {
     }
   }, [config, token]);
 
-  const getHeaders = useCallback(() => {
-    return token 
-      ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
-      : { 'Content-Type': 'application/json' };
-  }, [token]);
+  const headersFor = (t) => (t
+    ? { 'Authorization': `Bearer ${t}`, 'Content-Type': 'application/json' }
+    : { 'Content-Type': 'application/json' });
 
-  /**
-   * authFetch - Wrapper around fetch that intercepts 401 errors
-   * Usage: const response = await authFetch('/api/endpoint', { method: 'POST', body: ... })
-   */
+  const getHeaders = useCallback(() => headersFor(token), [token]);
+
   const authFetch = useCallback(async (url, options = {}) => {
-    const headers = {
-      ...getHeaders(),
-      ...(options.headers || {})
-    };
-    
     const fullUrl = url.startsWith('/') ? `${API_BASE}${url}` : url;
-    const response = await fetch(fullUrl, { ...options, headers });
-    
-    // Intercept 401 - Session Expired
-    if (response.status === 401) {
+    const send = (t) => fetch(fullUrl, { ...options, headers: { ...headersFor(t), ...(options.headers || {}) } });
+
+    const response = await send(tokenRef.current);
+    if (response.status !== 401) return response;
+
+    // Ask for the password, then repeat the request once with the new token.
+    setSessionExpired(true);
+    const newToken = await new Promise((resolve, reject) => waiting.current.push({ resolve, reject }));
+    const retried = await send(newToken);
+    if (retried.status === 401) {
       setSessionExpired(true);
       throw new Error('SESSION_EXPIRED');
     }
-    
-    return response;
-  }, [getHeaders]);
+    return retried;
+  }, []);
 
   // Verify token on mount only (not on every token change)
   useEffect(() => {
@@ -90,7 +105,9 @@ export function AuthProvider({ children, config }) {
             logout();
           }
         })
-        .catch(() => logout());
+        // No answer (the local server is still starting, or offline) says nothing
+        // about the token: keep the session (#179).
+        .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run on mount
@@ -117,6 +134,7 @@ export function AuthProvider({ children, config }) {
     sessionExpired,
     login,
     logout,
+    cancelSignIn,
     getHeaders,
     authFetch
   };

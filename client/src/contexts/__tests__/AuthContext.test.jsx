@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AuthProvider, useAuth } from '../AuthContext';
 
@@ -505,12 +505,9 @@ describe('AuthContext', () => {
       expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_token');
     });
 
-    it('should trigger logout when verification request throws', async () => {
-      const invalidToken = 'network-error-token';
-      localStorageMock.getItem.mockReturnValue(invalidToken);
-
-      // Mock network error
-      fetchMock.mockRejectedValueOnce(new Error('Network error'));
+    it('keeps the session when the verification request fails (server not up yet, #179)', async () => {
+      localStorageMock.getItem.mockReturnValue('kept-token');
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
       render(
         <AuthProvider>
@@ -518,15 +515,11 @@ describe('AuthContext', () => {
         </AuthProvider>
       );
 
-      // Initially authenticated
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/verify', expect.any(Object)));
+      await new Promise((r) => setTimeout(r, 20));
+
       expect(screen.getByTestId('isAuthenticated')).toHaveTextContent('true');
-
-      // Wait for verification error and logout
-      await waitFor(() => {
-        expect(screen.getByTestId('isAuthenticated')).toHaveTextContent('false');
-      });
-
-      expect(localStorageMock.removeItem).toHaveBeenCalledWith('auth_token');
+      expect(localStorageMock.removeItem).not.toHaveBeenCalled();
     });
 
     it('should stay logged in when token verification succeeds', async () => {
@@ -739,6 +732,58 @@ describe('AuthContext', () => {
       }).not.toThrow();
 
       expect(screen.getByTestId('isAuthenticated')).toBeInTheDocument();
+    });
+  });
+
+  describe('sign in again after a 401 (#160)', () => {
+    function Saver({ onResult }) {
+      const auth = useAuth();
+      return (
+        <div>
+          <div data-testid="expired">{String(auth.sessionExpired)}</div>
+          <button onClick={() => auth.authFetch('/api/save', { method: 'POST', body: '{}' }).then((r) => onResult(r.status), (e) => onResult(e.message))}>Save</button>
+          <button onClick={() => auth.login('fresh-token')}>SignIn</button>
+          <button onClick={() => auth.cancelSignIn()}>Cancel</button>
+        </div>
+      );
+    }
+
+    beforeEach(() => {
+      localStorageMock.getItem.mockReturnValue(null);
+    });
+
+    it('repeats the refused request with the new token once the admin signs in', async () => {
+      fetchMock
+        .mockResolvedValueOnce({ status: 401 })
+        .mockResolvedValueOnce({ status: 200 });
+      const onResult = vi.fn();
+      render(<AuthProvider><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(screen.getByTestId('expired')).toHaveTextContent('true'));
+      expect(onResult).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByText('SignIn'));
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith(200));
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/save', expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer fresh-token' }),
+      }));
+      expect(screen.getByTestId('expired')).toHaveTextContent('false');
+    });
+
+    it('gives up with SESSION_EXPIRED when the admin cancels', async () => {
+      fetchMock.mockResolvedValueOnce({ status: 401 });
+      const onResult = vi.fn();
+      render(<AuthProvider><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(screen.getByTestId('expired')).toHaveTextContent('true'));
+      fireEvent.click(screen.getByText('Cancel'));
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith('SESSION_EXPIRED'));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
 });

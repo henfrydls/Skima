@@ -672,7 +672,7 @@ function SessionDetailView({ uuid, onBack, categories, skills }) {
 
 // Main Component
 export default function EvaluationsTab({ initialContext, isActive = false, dataVersion }) {
-  const { getHeaders } = useAuth();
+  const { authFetch } = useAuth();
   const navigate = useNavigate();
   const [collaborators, setCollaborators] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -847,12 +847,8 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
     setLastSavedUuid(null);
     
     try {
-      const response = await fetch(`${API_BASE}/api/evaluations`, {
+      const response = await authFetch(`${API_BASE}/api/evaluations`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getHeaders()
-        },
         body: JSON.stringify({
           collaboratorId: selectedCollaborator,
           evaluatedBy: 'Admin',

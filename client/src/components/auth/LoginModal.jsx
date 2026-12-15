@@ -12,8 +12,9 @@ import { API_BASE } from '../../lib/apiBase';
  * - isOpen: boolean - Whether modal is visible
  * - onClose: () => void - Called when modal closes
  * - onSuccess: (token: string) => void - Called with JWT token on successful login
+ * - title, subtitle: optional header text
  */
-export default function LoginModal({ isOpen, onClose, onSuccess }) {
+export default function LoginModal({ isOpen, onClose, onSuccess, title = 'Admin Access', subtitle = 'Enter password to continue' }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -65,11 +66,13 @@ export default function LoginModal({ isOpen, onClose, onSuccess }) {
               <Lock size={20} className="text-primary" />
             </div>
             <div>
-              <h2 className="font-semibold text-gray-800">Admin Access</h2>
-              <p className="text-xs text-gray-500">Enter password to continue</p>
+              <h2 className="font-semibold text-gray-800">{title}</h2>
+              <p className="text-xs text-gray-500">{subtitle}</p>
             </div>
           </div>
           <button 
+            type="button"
+            aria-label="Close"
             onClick={onClose}
             className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
           >
