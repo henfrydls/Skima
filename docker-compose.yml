@@ -6,6 +6,9 @@ services:
       - "3000:3001"
     volumes:
       - skima-data:/app/data
+    # Reached by name (not just localhost or an IP address)? List the names:
+    # environment:
+    #   - ALLOWED_HOSTS=skima.lan,nas.local
     restart: unless-stopped
 
 volumes:

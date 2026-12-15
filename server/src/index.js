@@ -10,10 +10,11 @@ import authRoutes, { checkRateLimit } from './routes/auth.js';
 import evolutionRoutes from './routes/evolution.js';
 import demoRoutes, { DEMO_ADMIN_PASSWORD } from './routes/demo.js';
 import developmentRoutes from './routes/development.js';
-import { authMiddleware, hasValidToken } from './middleware/auth.js';
+import { authMiddleware, hasValidToken, issueToken } from './middleware/auth.js';
 import { demoModeMiddleware } from './middleware/demo.js';
+import { errorHandler, isImportPath } from './middleware/errors.js';
 import { requireApiHeader, DESKTOP_ORIGINS } from './middleware/apiHeader.js';
-import { hostCheck } from './middleware/hostCheck.js';
+import { hostCheck, hostNotice } from './middleware/hostCheck.js';
 import { oneLine } from './oneLine.js';
 import { listen, listenHost } from './listenHost.js';
 
@@ -71,11 +72,11 @@ export function createApp() {
   // which only the origins above pass. So every state change, and the reads that
   // carry the whole database or the check-in ID, require it.
   app.use('/api', requireApiHeader);
-  // The import route carries a full-database backup, which easily exceeds the
-  // default 1mb cap — otherwise you could export a backup you can't re-import.
-  // body-parser skips the global 1mb parser below once this one reads the body.
-  app.use('/api/import', express.json({ limit: '25mb' }));
-  app.use(express.json({ limit: '1mb' }));
+  // Every body is capped at 1mb, except the import route's: it carries a whole
+  // backup and reads its own body (up to 25mb) only after authMiddleware lets the
+  // request through, so a large body is never parsed for an unauthorized caller.
+  const json1mb = express.json({ limit: '1mb' });
+  app.use((req, res, next) => (isImportPath(req.path) ? next() : json1mb(req, res, next)));
   app.use(cookieParser());
 
   // Demo mode: block destructive operations when DEMO_MODE=true
@@ -176,7 +177,7 @@ export function createApp() {
       // Replacing the demo wipes every table. The admin may always do it. Without a
       // token, only while the demo is all the install holds and its password is the
       // demo's own (public) one, as the demo invites.
-      if (isInDemoMode && !hasValidToken(req)) {
+      if (isInDemoMode && !(await hasValidToken(req))) {
         if (hasRealPeople) {
           return res.status(401).json({ message: 'Sign in to replace this data.', code: 'AUTH_REQUIRED' });
         }
@@ -247,7 +248,10 @@ export function createApp() {
         isDemo: false,
         companyName: config.companyName,
         adminName: config.adminName,
-        hasPassword: !!config.adminPassword
+        hasPassword: !!config.adminPassword,
+        // Setup replaces the password, which ends any demo session: sign the new admin
+        // in right away instead of asking for the password they just chose.
+        token: issueToken(config.adminPassword),
       });
     } catch (error) {
       console.error('Error setting up system:', error);
@@ -299,7 +303,10 @@ export function createApp() {
         success: true,
         companyName: updated.companyName,
         adminName: updated.adminName,
-        hasPassword: !!updated.adminPassword
+        hasPassword: !!updated.adminPassword,
+        // A password change ends every earlier session, this one included: hand the
+        // admin who made it a fresh token so they stay signed in.
+        ...(adminPassword !== undefined && { token: issueToken(updated.adminPassword) }),
       });
     } catch (error) {
       console.error('Error updating config:', error);
@@ -963,7 +970,7 @@ export function createApp() {
   // Restores every collection present in the payload. A legacy v1.0 backup (only
   // categories/skills/collaborators/assessments/snapshots) imports cleanly — the
   // newer collections are simply absent and skipped.
-  app.post('/api/import', authMiddleware, async (req, res) => {
+  app.post('/api/import', authMiddleware, express.json({ limit: '25mb' }), async (req, res) => {
     const { data, fileName, sourceExportDate, sourceVersion } = req.body;
     // Provenance comes from an uploaded (possibly hand-edited or third-party)
     // file, so sanitize it: cap the strings, and coerce a bad date to null
@@ -1661,6 +1668,11 @@ export function createApp() {
     });
   }
 
+  // Last: any error passed to next() (a malformed or oversized body, or an
+  // unexpected throw) becomes a short JSON answer. Express's default handler
+  // would send an HTML page with the stack trace and absolute paths.
+  app.use(errorHandler);
+
   return app;
 }
 
@@ -1699,6 +1711,8 @@ if (isDirectRun) {
     const host = listenHost();
     listen(app, PORT, host, () => {
       console.log(`[Skima Server] API running on http://${host ?? 'localhost'}:${PORT}`);
+      const notice = hostNotice();
+      if (notice) console.log(notice);
     });
   }).catch(err => {
     // One line with the prefix: the desktop app shows the last such line as the reason.

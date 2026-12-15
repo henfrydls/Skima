@@ -82,6 +82,20 @@ jobs:
           echo "$STATUS" | grep -q '"configured":true'
           echo "$STATUS" | grep -qF '"version":"${{ steps.version.outputs.version }}"'
           docker exec skima-smoke printenv DOCKER | grep -qx true
+          # With no hosts configured: addresses pass, an unknown DNS name is refused.
+          for host in 127.0.0.1:13001 192.168.1.20:3000; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" http://localhost:13001/api/config)
+            [ "$CODE" = "200" ] || { echo "::error::Host $host returned $CODE, not 200"; exit 1; }
+          done
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example' http://localhost:13001/api/config)
+          [ "$CODE" = "421" ] || { echo "::error::Host rebind.example returned $CODE, not 421"; exit 1; }
+          docker logs skima-smoke 2>&1 | grep -q "set ALLOWED_HOSTS" \
+            || { echo "::error::no start-up line about ALLOWED_HOSTS"; exit 1; }
+          # The JWT secret lives on the data volume, not in the container layer.
+          docker exec skima-smoke test -s /app/data/.jwt-secret \
+            || { echo "::error::no JWT secret in /app/data"; exit 1; }
+          docker exec skima-smoke sh -c '! test -e /app/server/prisma/.jwt-secret' \
+            || { echo "::error::JWT secret written inside the container layer"; exit 1; }
 
       # A deployment that lists its hosts must still start: the entrypoint waits for
       # the server through localhost, and other names must be refused.
