@@ -1,8 +1,6 @@
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { generateToken } from '../middleware/auth.js';
-import { JWT_SECRET } from '../jwtSecret.js';
+import { issueToken, verifyToken } from '../middleware/auth.js';
 import { prisma } from '../db.js';
 
 const router = express.Router();
@@ -57,10 +55,7 @@ router.post('/login', async (req, res) => {
 
     // If no password configured, grant access with any input
     if (!config?.adminPassword) {
-      const token = generateToken({
-        role: 'admin',
-        loginTime: new Date().toISOString()
-      });
+      const token = issueToken(config?.adminPassword);
       return res.json({
         success: true,
         token,
@@ -77,16 +72,17 @@ router.post('/login', async (req, res) => {
 
     // Compare using bcrypt if the stored password is a hash, otherwise plain compare for migration
     let isValid = false;
-    if (config.adminPassword.startsWith('$2a$') || config.adminPassword.startsWith('$2b$')) {
-      isValid = await bcrypt.compare(password, config.adminPassword);
+    let storedPassword = config.adminPassword;
+    if (storedPassword.startsWith('$2a$') || storedPassword.startsWith('$2b$')) {
+      isValid = await bcrypt.compare(password, storedPassword);
     } else {
       // Legacy plaintext comparison - auto-upgrade to bcrypt on successful login
-      isValid = password === config.adminPassword;
+      isValid = password === storedPassword;
       if (isValid) {
-        const hashed = await bcrypt.hash(password, 10);
+        storedPassword = await bcrypt.hash(password, 10);
         await prisma.systemConfig.update({
           where: { id: config.id },
-          data: { adminPassword: hashed }
+          data: { adminPassword: storedPassword }
         });
       }
     }
@@ -98,11 +94,8 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    // Generate JWT token
-    const token = generateToken({
-      role: 'admin',
-      loginTime: new Date().toISOString()
-    });
+    // Bound to the password as stored now (after any upgrade above)
+    const token = issueToken(storedPassword);
 
     res.json({
       success: true,
@@ -119,7 +112,7 @@ router.post('/login', async (req, res) => {
  * GET /api/auth/verify
  * Check if current token is valid
  */
-router.get('/verify', (req, res) => {
+router.get('/verify', async (req, res) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -128,7 +121,7 @@ router.get('/verify', (req, res) => {
 
   try {
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = await verifyToken(token);
     res.json({ authenticated: true, user: decoded });
   } catch (err) {
     console.error('[API] Token verification failed:', err.message);

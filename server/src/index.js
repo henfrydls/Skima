@@ -10,7 +10,7 @@ import authRoutes, { checkRateLimit } from './routes/auth.js';
 import evolutionRoutes from './routes/evolution.js';
 import demoRoutes, { DEMO_ADMIN_PASSWORD } from './routes/demo.js';
 import developmentRoutes from './routes/development.js';
-import { authMiddleware, hasValidToken } from './middleware/auth.js';
+import { authMiddleware, hasValidToken, issueToken } from './middleware/auth.js';
 import { demoModeMiddleware } from './middleware/demo.js';
 import { requireApiHeader, DESKTOP_ORIGINS } from './middleware/apiHeader.js';
 import { hostCheck } from './middleware/hostCheck.js';
@@ -175,7 +175,7 @@ export function createApp() {
       // Replacing the demo wipes every table. The admin may always do it. Without a
       // token, only while the demo is all the install holds and its password is the
       // demo's own (public) one, as the demo invites.
-      if (isInDemoMode && !hasValidToken(req)) {
+      if (isInDemoMode && !(await hasValidToken(req))) {
         if (hasRealPeople) {
           return res.status(401).json({ message: 'Sign in to replace this data.', code: 'AUTH_REQUIRED' });
         }
@@ -246,7 +246,10 @@ export function createApp() {
         isDemo: false,
         companyName: config.companyName,
         adminName: config.adminName,
-        hasPassword: !!config.adminPassword
+        hasPassword: !!config.adminPassword,
+        // Setup replaces the password, which ends any demo session: sign the new admin
+        // in right away instead of asking for the password they just chose.
+        token: issueToken(config.adminPassword),
       });
     } catch (error) {
       console.error('Error setting up system:', error);
@@ -298,7 +301,10 @@ export function createApp() {
         success: true,
         companyName: updated.companyName,
         adminName: updated.adminName,
-        hasPassword: !!updated.adminPassword
+        hasPassword: !!updated.adminPassword,
+        // A password change ends every earlier session, this one included: hand the
+        // admin who made it a fresh token so they stay signed in.
+        ...(adminPassword !== undefined && { token: issueToken(updated.adminPassword) }),
       });
     } catch (error) {
       console.error('Error updating config:', error);

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import request from './helpers/request.js';
 import { createApp, prisma } from '../index.js';
-import { generateToken } from '../middleware/auth.js';
+import { adminToken } from './helpers/token.js';
 
 describe('Category Archive Logic', () => {
   let app;
@@ -11,7 +11,7 @@ describe('Category Archive Logic', () => {
 
   beforeEach(async () => {
     app = createApp();
-    token = generateToken({ id: 999, email: 'test@test.com' });
+    token = await adminToken();
     
     // Clean up
     await prisma.assessment.deleteMany();
