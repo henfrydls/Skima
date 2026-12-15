@@ -30,6 +30,14 @@ chmod +x "$WORK/bin/xdg-open"
 
 VITE_LINK_SMOKE=1 npx --yes @tauri-apps/cli@2.10.1 build --debug --no-bundle
 
+# tauri-build copies the sidecar next to the app. When a toolchain change moves it
+# elsewhere, the app fails with a bare "No such file or directory": say what is missing.
+if [ ! -e src-tauri/target/debug/skima-server ]; then
+  echo "::error::the build did not put the sidecar at src-tauri/target/debug/skima-server"
+  find src-tauri/target -name 'skima-server' -not -path '*/binaries/*' 2>/dev/null | sed 's/^/  found: /'
+  exit 1
+fi
+
 set +e
 HOME="$WORK/home" XDG_DATA_HOME="$WORK/home/.local/share" XDG_CONFIG_HOME="$WORK/home/.config" \
   PATH="$WORK/bin:$PATH" SKIMA_DISABLE_CHECKIN=1 \
