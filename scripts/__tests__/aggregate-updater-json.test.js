@@ -85,7 +85,7 @@ describe('aggregate-updater-json — summarizePlatforms', () => {
   });
 });
 
-const { notesFromReleaseBody } = require('../aggregate-updater-json.js');
+const { notesFromReleaseBody, plainText } = require('../aggregate-updater-json.js');
 
 describe('aggregate-updater-json — notesFromReleaseBody', () => {
   const URL = 'https://github.com/o/r/releases/tag/v9.9.9';
@@ -110,11 +110,11 @@ describe('aggregate-updater-json — notesFromReleaseBody', () => {
 
   it('a curated Highlights section wins over the generated list', () => {
     const body = `## Highlights\n- Store package\n- Check-in switch\n\n${generated}`;
-    assert.equal(notesFromReleaseBody(body, URL), '- Store package\n- Check-in switch');
+    assert.equal(notesFromReleaseBody(body, URL), `• Store package\n• Check-in switch\n\nFull release notes: ${URL}`);
   });
 
   it('a Highlights section at the very end is still read', () => {
-    assert.equal(notesFromReleaseBody('## Highlights\nOne line only', URL), 'One line only');
+    assert.equal(notesFromReleaseBody('## Highlights\nOne line only', URL), `One line only\n\nFull release notes: ${URL}`);
   });
 
   it('caps the list and links to the rest', () => {
@@ -136,5 +136,46 @@ describe('aggregate-updater-json — notesFromReleaseBody', () => {
 
   it('handles CRLF bodies', () => {
     assert.equal(notesFromReleaseBody('* fix: a by @x in https://x/pull/1\r\n', URL), '• A');
+  });
+});
+
+describe('aggregate-updater-json — plain-text notes (#147)', () => {
+  const URL = 'https://github.com/o/r/releases/tag/v9.9.9';
+
+  it('strips Markdown from Highlights: emphasis, code, links, headings', () => {
+    const body = [
+      '## Highlights',
+      '### Desktop',
+      '- **Faster start**: the `skima-server` check takes [one second](https://x/pull/1).',
+      '* Dates show in *your* time zone',
+      '1. Fixed __export__',
+      '',
+      '## What\'s Changed',
+    ].join('\n');
+    assert.equal(notesFromReleaseBody(body, URL), [
+      'Desktop',
+      '• Faster start: the skima-server check takes one second.',
+      '• Dates show in your time zone',
+      '• Fixed export',
+      '',
+      `Full release notes: ${URL}`,
+    ].join('\n'));
+  });
+
+  it('caps long Highlights at a line break and still points to the full notes', () => {
+    const body = `## Highlights\n${Array.from({ length: 40 }, (_, i) => `- Change number ${i + 1} with some words`).join('\n')}`;
+    const notes = notesFromReleaseBody(body, URL);
+    const [shown] = notes.split('\n\nFull release notes: ');
+    assert.ok(shown.length <= 602, `shown is ${shown.length} chars`);
+    assert.ok(shown.endsWith('\n…'));
+    assert.ok(notes.endsWith(`Full release notes: ${URL}`));
+  });
+
+  it('strips Markdown from generated items too', () => {
+    assert.equal(notesFromReleaseBody('* fix: keep `notes` **plain** by @x in https://x/pull/1', URL), '• Keep notes plain');
+  });
+
+  it('leaves snake_case and plain asterisks in words alone', () => {
+    assert.equal(plainText('Set ALLOWED_HOSTS and use 2*3'), 'Set ALLOWED_HOSTS and use 2*3');
   });
 });

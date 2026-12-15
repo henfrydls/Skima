@@ -3,11 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import AboutTab from '../AboutTab';
 
 const mockCheckNow = vi.fn();
-const mockUpdate = { isStoreInstall: false };
+const mockUpdate = { isStoreInstall: false, state: 'idle', error: null };
 
 vi.mock('../../../contexts/UpdateContext', () => ({
   useUpdate: () => ({
-    state: 'idle',
+    state: mockUpdate.state,
+    error: mockUpdate.error,
     checkNow: mockCheckNow,
     isTauri: true,
     isStoreInstall: mockUpdate.isStoreInstall,
@@ -25,9 +26,23 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mockUpdate.isStoreInstall = false;
+  mockUpdate.state = 'idle';
+  mockUpdate.error = null;
 });
 
 describe('AboutTab', () => {
+  it('says quietly when the last check failed (#159)', () => {
+    mockUpdate.state = 'check-failed';
+    mockUpdate.error = 'error sending request';
+    render(<AboutTab />);
+    expect(screen.getByText(/last check could not reach the update server/i)).toBeInTheDocument();
+  });
+
+  it('says nothing about checks while none failed', () => {
+    render(<AboutTab />);
+    expect(screen.queryByText(/last check could not reach/i)).not.toBeInTheDocument();
+  });
+
   it('in a Microsoft Store install, says the Store manages updates and offers no updater controls', () => {
     mockUpdate.isStoreInstall = true;
     render(<AboutTab />);

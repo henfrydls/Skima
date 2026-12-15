@@ -23,7 +23,10 @@ function formatBytes(bytes) {
  * Mounted by UpdateProvider — never rendered directly.
  */
 export default function UpdateModal() {
-  const { state, updateInfo, progress, error, installNow, remindLater, skipVersion, dismissError } = useUpdate();
+  const { state, updateInfo, progress, error, installNow, checkNow, remindLater, skipVersion, dismissError } = useUpdate();
+  // "Try again" repeats the install when there is an update to install, and the
+  // check otherwise (#159).
+  const retry = updateInfo ? installNow : () => checkNow({ silent: false });
   const currentVersion = useAppVersion();
   useFocusTrap();
 
@@ -190,7 +193,7 @@ export default function UpdateModal() {
 
             <div className="flex justify-end gap-2 px-6 py-3 border-t border-gray-100 bg-gray-50">
               <Button variant="secondary" size="sm" onClick={dismissError}>Close</Button>
-              <Button variant="primary" size="sm" onClick={installNow}>
+              <Button variant="primary" size="sm" onClick={retry}>
                 <RotateCcw size={14} className="mr-1.5" />
                 Try again
               </Button>
