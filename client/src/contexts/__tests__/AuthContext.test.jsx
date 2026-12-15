@@ -633,11 +633,16 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('sessionExpired')).toHaveTextContent('false');
     });
 
-    it('should reset sessionExpired when another tab logs out', () => {
+    // Every step is awaited: an un-awaited waitFor would outlive the test and fail the
+    // run later, against an empty document.
+    it('should reset sessionExpired when another tab logs out', async () => {
       const mockToken = 'session-expired-token';
       localStorageMock.getItem.mockReturnValue(mockToken);
 
-      // Mock 401 to set sessionExpired
+      // Verification on mount, then a 401 for the request
+      fetchMock.mockResolvedValueOnce({
+        json: async () => ({ authenticated: true }),
+      });
       fetchMock.mockResolvedValueOnce({ status: 401 });
 
       const user = userEvent.setup();
@@ -648,24 +653,25 @@ describe('AuthContext', () => {
         </AuthProvider>
       );
 
-      // Trigger 401 to set sessionExpired
-      user.click(screen.getByText('Fetch')).then(() => {
-        waitFor(() => {
-          expect(screen.getByTestId('sessionExpired')).toHaveTextContent('true');
-        }).then(() => {
-          // Simulate another tab logging out
-          act(() => {
-            const storageEvent = new StorageEvent('storage', {
-              key: 'auth_token',
-              newValue: null,
-              oldValue: mockToken,
-            });
-            window.dispatchEvent(storageEvent);
-          });
-
-          expect(screen.getByTestId('sessionExpired')).toHaveTextContent('false');
-        });
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith('/api/auth/verify', expect.any(Object));
       });
+
+      await user.click(screen.getByText('Fetch'));
+      await waitFor(() => {
+        expect(screen.getByTestId('sessionExpired')).toHaveTextContent('true');
+      });
+
+      // Another tab logs out
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'auth_token',
+          newValue: null,
+          oldValue: mockToken,
+        }));
+      });
+
+      expect(screen.getByTestId('sessionExpired')).toHaveTextContent('false');
     });
 
     it('should ignore storage events for other keys', async () => {
