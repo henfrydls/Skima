@@ -20,19 +20,14 @@ describe('import body is read after sign-in', () => {
     await prisma.systemConfig.deleteMany();
   });
 
+  // A malformed body proves the order: parsed first it would be a 400. (A body over
+  // the limit is not used here: the early 401 resets the upload, which some
+  // platforms report as ECONNRESET instead of the response.)
   it('answers 401 to a malformed body without a token (the body is not parsed)', async () => {
     const res = await request(app)
       .post('/api/import')
       .set('Content-Type', 'application/json')
       .send('{"data": ');
-    expect(res.status).toBe(401);
-  });
-
-  it('answers 401 to a body over the import limit without a token', async () => {
-    const res = await request(app)
-      .post('/api/import')
-      .set('Content-Type', 'application/json')
-      .send(`{"data":"${'x'.repeat(26 * 1024 * 1024)}"}`);
     expect(res.status).toBe(401);
   });
 
