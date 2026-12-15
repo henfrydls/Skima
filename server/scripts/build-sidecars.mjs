@@ -29,6 +29,7 @@ import { execSync } from 'child_process';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { injectConstant } from './injectConstant.mjs';
 
 const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = resolve(SERVER_DIR, '../src-tauri/binaries');
@@ -107,7 +108,8 @@ if (!gen.includes('Bun.embeddedFiles')) {
     console.error('FATAL: WASM-loader anchor not found in generated client — Prisma layout changed; update this script.');
     process.exit(1);
   }
-  writeFileSync(genPath, gen.replace(anchor, patched));
+  // A replacer function: a string replacement would expand $& and the like (#198).
+  writeFileSync(genPath, gen.replace(anchor, () => patched));
   console.log('WASM loader patched.');
 } else {
   console.log('WASM loader already patched.');
@@ -138,7 +140,7 @@ const injections = [
 let injected = false;
 for (const { sentinel, value } of injections) {
   if (value && checkinSrc.includes(`'${sentinel}'`)) {
-    checkinSrc = checkinSrc.replace(`'${sentinel}'`, `'${value}'`);
+    checkinSrc = injectConstant(checkinSrc, sentinel, value);
     console.log(`Injected ${sentinel} = ${sentinel.includes('URL') || sentinel.includes('ID') ? '(set)' : value}`);
     injected = true;
   } else if (!value) {
