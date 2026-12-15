@@ -10,15 +10,22 @@
 const pending = new Map();
 
 export function deferAction(key, run, delay) {
-  const timer = setTimeout(() => {
-    pending.delete(key);
+  // A new action for the same key replaces the waiting one: its timer is cleared so
+  // it neither fires later nor is left behind when the map entry is overwritten.
+  const previous = pending.get(key);
+  if (previous) clearTimeout(previous.timer);
+
+  const entry = { run };
+  entry.timer = setTimeout(() => {
+    if (pending.get(key) === entry) pending.delete(key);
     run(false);
   }, delay);
-  pending.set(key, { timer, run });
+  pending.set(key, entry);
   return {
     cancel() {
-      clearTimeout(timer);
-      pending.delete(key);
+      clearTimeout(entry.timer);
+      // An older handle must not remove the action that replaced it.
+      if (pending.get(key) === entry) pending.delete(key);
     },
   };
 }

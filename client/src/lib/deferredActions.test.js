@@ -35,4 +35,25 @@ describe('deferredActions', () => {
     vi.advanceTimersByTime(10000);
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  it('a new action for the same key replaces the waiting one', () => {
+    vi.useFakeTimers();
+    const first = vi.fn();
+    const second = vi.fn();
+    deferAction('d', first, 4100);
+    deferAction('d', second, 4100);
+    vi.advanceTimersByTime(5000);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('the replaced handle cannot cancel its successor', () => {
+    vi.useFakeTimers();
+    const second = vi.fn();
+    const oldHandle = deferAction('e', vi.fn(), 4100);
+    deferAction('e', second, 4100);
+    oldHandle.cancel();
+    flushDeferredActions();
+    expect(second).toHaveBeenCalledWith(true);
+  });
 });
