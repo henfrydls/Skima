@@ -14,7 +14,7 @@ vi.mock('../../contexts/ConfigContext', () => ({
 const mockLogin = vi.fn();
 const mockLogout = vi.fn();
 vi.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ login: mockLogin, logout: mockLogout, getHeaders: () => ({ 'Content-Type': 'application/json' }) }),
+  useAuth: () => ({ login: mockLogin, logout: mockLogout, getHeaders: () => ({ 'Content-Type': 'application/json' }), authFetch: (...args) => fetch(...args) }),
 }));
 
 const okJson = (body) => ({ ok: true, json: () => Promise.resolve(body) });

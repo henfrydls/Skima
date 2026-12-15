@@ -6,7 +6,7 @@ import CategoriesTab from '../CategoriesTab';
 vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
     isAuthenticated: true,
-    getHeaders: () => ({ Authorization: 'Bearer fake-token' }),
+    authFetch: (url, opts = {}) => fetch(url, { ...opts, headers: { Authorization: 'Bearer fake-token', ...(opts.headers || {}) } }),
     login: vi.fn(),
   }),
 }));

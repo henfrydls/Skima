@@ -5,7 +5,10 @@ import CheckinSettings, { EXAMPLE_ID } from '../CheckinSettings';
 const mockConfig = { isOnlineDemo: false };
 vi.mock('../../../contexts/ConfigContext', () => ({ useConfig: () => mockConfig }));
 vi.mock('../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ getHeaders: () => ({ Authorization: 'Bearer t' }) }),
+  // Like the real authFetch: the session's headers, merged with the call's own.
+  useAuth: () => ({
+    authFetch: (url, opts = {}) => fetch(url, { ...opts, headers: { Authorization: 'Bearer t', ...(opts.headers || {}) } }),
+  }),
 }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }));
 

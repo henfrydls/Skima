@@ -222,7 +222,7 @@ function CategoryAccordion({ category, skills, onEditSkill, onAddSkill, onDelete
 // Main Component
 export default function SkillsTab({ isActive = false }) {
   const [, setSearchParams] = useSearchParams();
-  const { isAuthenticated, getHeaders, login } = useAuth();
+  const { isAuthenticated, authFetch, login } = useAuth();
   const [categories, setCategories] = useState([]);
   const [skills, setSkills] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -333,19 +333,13 @@ export default function SkillsTab({ isActive = false }) {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/skills`, {
+        const res = await authFetch(`${API_BASE}/api/skills`, {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify({
             ...data,
             categoriaId: newSkillCategory || data.categoriaId
           })
         });
-        
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
         
         if (!res.ok) throw new Error('Error creating skill');
         
@@ -355,7 +349,7 @@ export default function SkillsTab({ isActive = false }) {
         setIsModalOpen(false);
         toast.success('Skill created successfully');
       } catch (err) {
-        toast.error('Error creating skill');
+        if (err?.message !== 'SESSION_EXPIRED') toast.error('Error creating skill');
       } finally {
         setIsSaving(false);
       }
@@ -369,16 +363,10 @@ export default function SkillsTab({ isActive = false }) {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/skills/${editingSkill.id}`, {
+        const res = await authFetch(`${API_BASE}/api/skills/${editingSkill.id}`, {
           method: 'PUT',
-          headers: getHeaders(),
           body: JSON.stringify(data)
         });
-        
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
         
         if (!res.ok) throw new Error('Error updating skill');
         
@@ -389,7 +377,7 @@ export default function SkillsTab({ isActive = false }) {
         setEditingSkill(null);
         toast.success('Skill updated successfully');
       } catch (err) {
-        toast.error('Error updating skill');
+        if (err?.message !== 'SESSION_EXPIRED') toast.error('Error updating skill');
       } finally {
         setIsSaving(false);
       }
@@ -398,9 +386,8 @@ export default function SkillsTab({ isActive = false }) {
 
   const executeDelete = async (skill) => {
       try {
-        const res = await fetch(`${API_BASE}/api/skills/${skill.id}`, {
+        const res = await authFetch(`${API_BASE}/api/skills/${skill.id}`, {
           method: 'DELETE',
-          headers: getHeaders()
         });
         if (!res.ok) {
           if (res.status === 403) {
@@ -415,7 +402,7 @@ export default function SkillsTab({ isActive = false }) {
         }
         invalidatePreload();
       } catch (err) {
-        toast.error('Error syncing deletion');
+        if (err?.message !== 'SESSION_EXPIRED') toast.error('Error syncing deletion');
         // force fetch to reset
         fetchData();
       }

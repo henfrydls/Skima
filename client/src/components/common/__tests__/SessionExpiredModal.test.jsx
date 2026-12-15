@@ -1,128 +1,54 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import SessionExpiredModal from '../SessionExpiredModal';
-import * as AuthContextModule from '../../../contexts/AuthContext';
 
-// Mock the useAuth hook
-const mockUseAuth = vi.fn();
+vi.mock('../../../lib/apiBase', () => ({ API_BASE: '' }));
+vi.mock('../../../contexts/ConfigContext', () => ({ useConfig: () => ({ config: { isDemo: false } }) }));
 
-vi.mock('../../../contexts/AuthContext', async () => {
-  const actual = await vi.importActual('../../../contexts/AuthContext');
-  return {
-    ...actual,
-    useAuth: () => mockUseAuth(),
-  };
-});
+const mockLogin = vi.fn();
+const mockCancel = vi.fn();
+const auth = { sessionExpired: false };
+vi.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ sessionExpired: auth.sessionExpired, login: mockLogin, cancelSignIn: mockCancel }),
+}));
 
-// Mock window.location.href
-const originalLocation = window.location;
-
+// The session ended while working: sign in where you are, nothing reloads, and the
+// refused request is sent again (authFetch). Closing gives up on that request.
 describe('SessionExpiredModal', () => {
-  const mockLogout = vi.fn();
-
   beforeEach(() => {
-    vi.clearAllMocks();
-    // Mock window.location
-    delete window.location;
-    window.location = { href: '' };
+    mockLogin.mockClear();
+    mockCancel.mockClear();
+    auth.sessionExpired = false;
   });
 
-  afterEach(() => {
-    // Restore window.location
-    window.location = originalLocation;
+  it('renders nothing while the session is valid', () => {
+    render(<SessionExpiredModal />);
+    expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
   });
 
-  const renderWithAuthContext = (sessionExpired) => {
-    mockUseAuth.mockReturnValue({
-      sessionExpired,
-      logout: mockLogout,
-      user: null,
-      login: vi.fn(),
-      loading: false,
-    });
-
-    return render(<SessionExpiredModal />);
-  };
-
-  it('does not render when sessionExpired is false', () => {
-    renderWithAuthContext(false);
-    expect(screen.queryByText('Session Expired')).not.toBeInTheDocument();
+  it('asks for the password in place when the session expired', () => {
+    auth.sessionExpired = true;
+    render(<SessionExpiredModal />);
+    expect(screen.getByText('Session expired')).toBeInTheDocument();
+    expect(screen.getByText('Sign in again to save your changes')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
   });
 
-  it('renders modal when sessionExpired is true', () => {
-    renderWithAuthContext(true);
-    expect(screen.getByText('Session Expired')).toBeInTheDocument();
+  it('hands the new token to login, which resumes the refused request', async () => {
+    auth.sessionExpired = true;
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ token: 'new-token' }) });
+    render(<SessionExpiredModal />);
+
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByText('Sign In'));
+
+    await waitFor(() => expect(mockLogin).toHaveBeenCalledWith('new-token'));
   });
 
-  it('displays session expired title', () => {
-    renderWithAuthContext(true);
-    expect(screen.getByText('Session Expired')).toBeInTheDocument();
-  });
-
-  it('displays explanation message', () => {
-    renderWithAuthContext(true);
-    expect(screen.getByText(/Your session has expired due to inactivity/i)).toBeInTheDocument();
-    expect(screen.getByText(/Please sign in again to continue/i)).toBeInTheDocument();
-  });
-
-  it('displays login button', () => {
-    renderWithAuthContext(true);
-    expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
-  });
-
-  it('displays warning icon', () => {
-    renderWithAuthContext(true);
-    const icon = document.querySelector('svg');
-    expect(icon).toBeInTheDocument();
-  });
-
-  it('calls logout when login button is clicked', () => {
-    renderWithAuthContext(true);
-
-    const loginButton = screen.getByRole('button', { name: 'Sign In' });
-    fireEvent.click(loginButton);
-
-    expect(mockLogout).toHaveBeenCalledTimes(1);
-  });
-
-  it('redirects to root when login button is clicked', () => {
-    renderWithAuthContext(true);
-
-    const loginButton = screen.getByRole('button', { name: 'Sign In' });
-    fireEvent.click(loginButton);
-
-    expect(window.location.href).toBe('/');
-  });
-
-  it('applies correct styling to modal backdrop', () => {
-    renderWithAuthContext(true);
-    const backdrop = document.querySelector('.modal-overlay');
-    expect(backdrop).toBeInTheDocument();
-  });
-
-  it('applies correct styling to modal content', () => {
-    renderWithAuthContext(true);
-    const modal = document.querySelector('.bg-surface');
-    expect(modal).toHaveClass('rounded-xl', 'shadow-2xl', 'max-w-sm');
-  });
-
-  it('applies warning color scheme to header', () => {
-    renderWithAuthContext(true);
-    const header = document.querySelector('.text-warning');
-    expect(header).toBeInTheDocument();
-  });
-
-  it('centers modal on screen', () => {
-    renderWithAuthContext(true);
-    const backdrop = document.querySelector('.modal-overlay');
-    expect(backdrop).toBeInTheDocument();
-  });
-
-  it('renders into document.body via portal', () => {
-    renderWithAuthContext(true);
-
-    // Modal should be rendered directly in body, not in the react root
-    const modalInBody = document.body.querySelector('.modal-overlay');
-    expect(modalInBody).toBeInTheDocument();
+  it('closing cancels the waiting request', () => {
+    auth.sessionExpired = true;
+    render(<SessionExpiredModal />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(mockCancel).toHaveBeenCalled();
   });
 });

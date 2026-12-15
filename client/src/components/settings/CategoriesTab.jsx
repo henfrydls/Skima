@@ -410,7 +410,7 @@ function ConfirmArchiveModal({ isOpen, onClose, onConfirm, category, skills, isL
 
 // Main Component
 export default function CategoriesTab() {
-  const { isAuthenticated, getHeaders, login } = useAuth();
+  const { isAuthenticated, authFetch, login } = useAuth();
   const [categories, setCategories] = useState([]);
   const [skills, setSkills] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -494,16 +494,10 @@ export default function CategoriesTab() {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/categories`, {
+        const res = await authFetch(`${API_BASE}/api/categories`, {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data)
         });
-        
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
         
         if (!res.ok) throw new Error('Error creating category');
         
@@ -513,8 +507,9 @@ export default function CategoriesTab() {
         setCategories([...categories, newCategory]);
         invalidatePreload();
         setShowModal(false);
-      } catch (_err) {
-        setError('Error creating category');
+      } catch (err) {
+        // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing failed.
+        if (err.message !== 'SESSION_EXPIRED') setError('Error creating category');
       } finally {
         setIsSaving(false);
       }
@@ -528,16 +523,10 @@ export default function CategoriesTab() {
     return withAuth(async () => {
       setIsSaving(true);
       try {
-        const res = await fetch(`${API_BASE}/api/categories/${editingCategory.id}`, {
+        const res = await authFetch(`${API_BASE}/api/categories/${editingCategory.id}`, {
           method: 'PUT',
-          headers: getHeaders(),
           body: JSON.stringify(data)
         });
-        
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
         
         if (!res.ok) throw new Error('Error updating category');
         
@@ -546,8 +535,9 @@ export default function CategoriesTab() {
         invalidatePreload();
         setShowModal(false);
         setEditingCategory(null);
-      } catch (_err) {
-        setError('Error updating category');
+      } catch (err) {
+        // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing failed.
+        if (err.message !== 'SESSION_EXPIRED') setError('Error updating category');
       } finally {
         setIsSaving(false);
       }
@@ -600,9 +590,8 @@ export default function CategoriesTab() {
     setTimeout(async () => {
       if (!isUndone) {
          try {
-            const res = await fetch(`${API_BASE}/api/categories/${category.id}`, {
+            const res = await authFetch(`${API_BASE}/api/categories/${category.id}`, {
               method: 'DELETE',
-              headers: getHeaders()
             });
             if (!res.ok) {
               if (res.status === 403) {
@@ -617,8 +606,8 @@ export default function CategoriesTab() {
               throw new Error('Failed');
             }
             invalidatePreload();
-         } catch {
-            toast.error('Error syncing archive');
+         } catch (err) {
+            if (err?.message !== 'SESSION_EXPIRED') toast.error('Error syncing archive');
             setCategories(prevCategories);
             setSkills(prevSkills);
          }
@@ -636,15 +625,9 @@ export default function CategoriesTab() {
   const handleRestore = async (category) => {
     return withAuth(async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/categories/${category.id}/restore`, {
+        const res = await authFetch(`${API_BASE}/api/categories/${category.id}/restore`, {
           method: 'PUT',
-          headers: getHeaders()
         });
-        
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
         
         if (!res.ok) throw new Error('Error restoring category');
         
@@ -658,8 +641,9 @@ export default function CategoriesTab() {
           s.categoriaId === category.id ? { ...s, isActive: true } : s
         ));
         invalidatePreload();
-      } catch (_err) {
-        setError('Error restoring category');
+      } catch (err) {
+        // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing failed.
+        if (err.message !== 'SESSION_EXPIRED') setError('Error restoring category');
       }
     });
   };
@@ -690,12 +674,8 @@ export default function CategoriesTab() {
 
     // Persist to API
     const order = newCategories.map(c => c.id);
-    fetch(`${API_BASE}/api/categories/reorder`, {
+    authFetch(`${API_BASE}/api/categories/reorder`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getHeaders()
-      },
       body: JSON.stringify({ order })
     }).then(() => invalidatePreload())
       .catch(err => console.error('Error saving order:', err));
