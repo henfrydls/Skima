@@ -14,23 +14,23 @@ import { getSkillLevelStatus, SKILL_THRESHOLDS } from './skillsLogic';
 // ============================================
 
 /**
- * Format ISO date to short month label (e.g., "ene 24")
+ * Format ISO date to short month label (e.g., "Jan 24")
  * @param {string} isoDate - ISO date string "2024-01-15"
- * @returns {string} - Formatted date "ene 24"
+ * @returns {string} - Formatted date "Jan 24"
  */
 export const formatMonthShort = (isoDate) => {
   const date = new Date(isoDate);
-  return date.toLocaleDateString('es-ES', { month: 'short', year: '2-digit' });
+  return date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
 };
 
 /**
- * Format ISO date to full month label (e.g., "Enero 2024")
+ * Format ISO date to full month label (e.g., "January 2024")
  * @param {string} isoDate - ISO date string
- * @returns {string} - Formatted date "Enero 2024"
+ * @returns {string} - Formatted date "January 2024"
  */
 export const formatMonthFull = (isoDate) => {
   const date = new Date(isoDate);
-  return date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 };
 
 /**

@@ -21,6 +21,7 @@ import { API_BASE } from '../../lib/apiBase';
 import ConfirmModal from '../common/ConfirmModal';
 import EmptyState from '../common/EmptyState';
 import ToastUndo from '../common/ToastUndo';
+import { deferAction } from '../../lib/deferredActions';
 import toast from 'react-hot-toast';
 
 
@@ -410,7 +411,7 @@ function CollaboratorRow({ collaborator, onUpdate, onDelete, onRestore, roleProf
       <td className={`px-4 py-3 text-sm text-gray-500 ${isArchived ? 'opacity-50' : ''}`}>
         {collaborator.lastEvaluated ? (
           <span className="text-gray-600">
-            {new Date(collaborator.lastEvaluated).toLocaleDateString('es-ES', { 
+            {new Date(collaborator.lastEvaluated).toLocaleDateString('en-US', {
               day: '2-digit', 
               month: 'short', 
               year: 'numeric' 
@@ -675,9 +676,9 @@ export default function CollaboratorsTab({ onNavigate, isActive, dataVersion = 0
     ));
 
     // 2. Undo Handler
-    let isUndone = false;
+    let action;
     const handleUndo = () => {
-       isUndone = true;
+       action.cancel();
        setCollaborators(prevCollaborators);
        toast.success('Deactivation undone');
     };
@@ -692,12 +693,12 @@ export default function CollaboratorsTab({ onNavigate, isActive, dataVersion = 0
       />
     ), { duration: 4000, id: `del-collab-${id}` });
 
-    // 4. Delayed API Call
-    setTimeout(async () => {
-      if (!isUndone) {
+    // 4. Delayed API Call (sent at once if the page goes away first)
+    action = deferAction(`del-collab-${id}`, async (leaving) => {
          try {
             const response = await authFetch(`/api/collaborators/${id}`, {
-               method: 'DELETE'
+               method: 'DELETE',
+               keepalive: leaving
             });
             if (!response.ok) {
               if (response.status === 403) {
@@ -717,7 +718,6 @@ export default function CollaboratorsTab({ onNavigate, isActive, dataVersion = 0
                 setCollaborators(prevCollaborators); // Revert
              }
          }
-      }
     }, 4100);
   };
   
