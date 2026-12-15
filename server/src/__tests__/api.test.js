@@ -9,7 +9,10 @@ describe('API Routes', () => {
     app = createApp();
     
     // Clean up
+    await prisma.developmentPlan.deleteMany();
+    await prisma.kPI.deleteMany();
     await prisma.assessment.deleteMany();
+    await prisma.evaluationSession.deleteMany();
     await prisma.collaborator.deleteMany();
     await prisma.skill.deleteMany();
     await prisma.category.deleteMany();
@@ -174,6 +177,34 @@ describe('API Routes', () => {
       // Verify deletion
       const remaining = await prisma.collaborator.findMany();
       expect(remaining.length).toBe(0);
+    });
+
+    it('also removes their evaluation sessions, development plans and KPIs, and keeps real data (#165)', async () => {
+      const demo = await prisma.collaborator.create({ data: { nombre: 'Demo', rol: 'Tester', esDemo: true } });
+      const real = await prisma.collaborator.create({ data: { nombre: 'Real', rol: 'Tester' } });
+      for (const c of [demo, real]) {
+        const session = await prisma.evaluationSession.create({ data: { collaboratorId: c.id } });
+        await prisma.assessment.create({
+          data: { collaboratorId: c.id, skillId: 1, nivel: 2, criticidad: 'I', frecuencia: 'S', evaluationSessionId: session.id },
+        });
+        await prisma.developmentPlan.create({
+          data: {
+            collaboratorId: c.id,
+            title: `Plan ${c.nombre}`,
+            goals: { create: [{ title: 'Goal', actions: { create: [{ title: 'Action' }] } }] },
+          },
+        });
+      }
+
+      const res = await request(app).post('/api/reset-demo');
+
+      expect(res.status).toBe(200);
+      expect((await prisma.collaborator.findMany()).map((c) => c.nombre)).toEqual(['Real']);
+      expect(await prisma.evaluationSession.count()).toBe(1);
+      expect(await prisma.developmentPlan.count()).toBe(1);
+      expect(await prisma.developmentGoal.count()).toBe(1);
+      expect(await prisma.developmentAction.count()).toBe(1);
+      expect(await prisma.assessment.count()).toBe(1);
     });
   });
 });

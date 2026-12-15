@@ -13,8 +13,16 @@ import {
   SKILLS,
   COLLABORATORS,
   ROLE_PROFILES,
-  generateSnapshots,
+  demoTimeline,
+  monthsToToday,
+  shiftMonths,
 } from '../src/data/seedData.js';
+
+// The development plans below were written as of April 2026. They move with today
+// like the evaluation history, so "active" plans are current: April 2026 becomes this
+// month (SEED_LATEST_MONTH, December 2025, becomes last month).
+const PLAN_MONTHS = monthsToToday() - 3;
+const planDate = (iso) => new Date(shiftMonths(iso, PLAN_MONTHS));
 
 const prisma = new PrismaClient();
 
@@ -61,7 +69,9 @@ async function main() {
   }
 
   console.log('  Seeding collaborators...');
-  for (const collab of COLLABORATORS) {
+  // Dated relative to today, so Evolution's default range is never empty (#157).
+  const timeline = demoTimeline();
+  for (const collab of timeline.collaborators) {
     await prisma.collaborator.create({ data: collab });
   }
 
@@ -75,7 +85,7 @@ async function main() {
   }
 
   console.log('  Generating chaos test history...');
-  const snapshots = generateSnapshots();
+  const snapshots = timeline.snapshots;
   let totalSessions = 0;
   let totalAssessments = 0;
   let violations = 0;
@@ -151,14 +161,14 @@ async function main() {
   const oneMonthAgo = new Date(now);
   oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
 
-  // Plan 1: Sofia (208) - "Q2 2026 Growth Plan" (active, 2 goals)
+  // Plan 1: Sofia (208) - "Quarterly Growth Plan" (active, 2 goals)
   const sofiaPlan = await prisma.developmentPlan.create({
     data: {
       collaboratorId: 208,
-      title: 'Q2 2026 Growth Plan',
+      title: 'Quarterly Growth Plan',
       status: 'active',
-      startDate: new Date('2026-04-01'),
-      endDate: new Date('2026-06-30'),
+      startDate: planDate('2026-04-01'),
+      endDate: planDate('2026-06-30'),
       goals: {
         create: [
           {
@@ -175,7 +185,7 @@ async function main() {
                   title: 'Complete "Testing JavaScript Applications" course on Udemy',
                   actionType: 'formal',
                   status: 'completed',
-                  completedAt: new Date('2026-03-20'),
+                  completedAt: planDate('2026-03-20'),
                   evidence: 'Certificate uploaded to learning portal',
                   sortOrder: 0,
                 },
@@ -183,14 +193,14 @@ async function main() {
                   title: 'Pair-program with QA lead on integration test suite',
                   actionType: 'social',
                   status: 'in_progress',
-                  dueDate: new Date('2026-05-15'),
+                  dueDate: planDate('2026-05-15'),
                   sortOrder: 1,
                 },
                 {
                   title: 'Write test suite for the new payments module',
                   actionType: 'experience',
                   status: 'not_started',
-                  dueDate: new Date('2026-06-15'),
+                  dueDate: planDate('2026-06-15'),
                   sortOrder: 2,
                 },
               ],
@@ -208,14 +218,14 @@ async function main() {
                   title: 'Read "Fundamentals of Software Architecture" by Richards & Ford',
                   actionType: 'self_directed',
                   status: 'not_started',
-                  dueDate: new Date('2026-05-31'),
+                  dueDate: planDate('2026-05-31'),
                   sortOrder: 0,
                 },
                 {
                   title: 'Lead architecture review for upcoming microservices migration',
                   actionType: 'experience',
                   status: 'not_started',
-                  dueDate: new Date('2026-06-30'),
+                  dueDate: planDate('2026-06-30'),
                   sortOrder: 1,
                 },
               ],
@@ -232,8 +242,8 @@ async function main() {
       collaboratorId: 209,
       title: 'Frontend Mastery Plan',
       status: 'active',
-      startDate: new Date('2026-03-01'),
-      endDate: new Date('2026-06-30'),
+      startDate: planDate('2026-03-01'),
+      endDate: planDate('2026-06-30'),
       goals: {
         create: [
           {
@@ -250,7 +260,7 @@ async function main() {
                   title: 'Complete Epic React workshop by Kent C. Dodds',
                   actionType: 'formal',
                   status: 'completed',
-                  completedAt: new Date('2026-03-15'),
+                  completedAt: planDate('2026-03-15'),
                   evidence: 'Workshop completion certificate',
                   sortOrder: 0,
                 },
@@ -258,7 +268,7 @@ async function main() {
                   title: 'Study and document React Server Components patterns',
                   actionType: 'self_directed',
                   status: 'completed',
-                  completedAt: new Date('2026-03-25'),
+                  completedAt: planDate('2026-03-25'),
                   evidence: 'Internal wiki article published',
                   sortOrder: 1,
                 },
@@ -266,7 +276,7 @@ async function main() {
                   title: 'Refactor dashboard module using compound component pattern',
                   actionType: 'experience',
                   status: 'in_progress',
-                  dueDate: new Date('2026-05-30'),
+                  dueDate: planDate('2026-05-30'),
                   sortOrder: 2,
                 },
               ],
@@ -283,8 +293,8 @@ async function main() {
       collaboratorId: 211,
       title: 'Completed Cloud Skills Plan',
       status: 'completed',
-      startDate: new Date('2025-12-01'),
-      endDate: new Date('2026-02-28'),
+      startDate: planDate('2025-12-01'),
+      endDate: planDate('2026-02-28'),
       completedAt: oneMonthAgo,
       goals: {
         create: [
@@ -303,7 +313,7 @@ async function main() {
                   title: 'Complete AWS Cloud Practitioner certification',
                   actionType: 'formal',
                   status: 'completed',
-                  completedAt: new Date('2026-01-20'),
+                  completedAt: planDate('2026-01-20'),
                   evidence: 'AWS certification badge verified',
                   sortOrder: 0,
                 },
@@ -311,7 +321,7 @@ async function main() {
                   title: 'Shadow DevOps team during production deployment',
                   actionType: 'social',
                   status: 'completed',
-                  completedAt: new Date('2026-02-10'),
+                  completedAt: planDate('2026-02-10'),
                   evidence: 'Deployment log and team feedback collected',
                   sortOrder: 1,
                 },
@@ -319,7 +329,7 @@ async function main() {
                   title: 'Set up CI/CD pipeline for personal project',
                   actionType: 'experience',
                   status: 'completed',
-                  completedAt: new Date('2026-02-25'),
+                  completedAt: planDate('2026-02-25'),
                   evidence: 'GitHub repo with working pipeline: github.com/miguel/demo-cicd',
                   sortOrder: 2,
                 },

@@ -560,15 +560,19 @@ export function createApp() {
 
       const demoIds = demoCollaborators.map(c => c.id);
 
-      // Delete assessments first (foreign key constraint)
-      await prisma.assessment.deleteMany({
-        where: { collaboratorId: { in: demoIds } }
-      });
-
-      // Delete collaborators
-      await prisma.collaborator.deleteMany({
-        where: { id: { in: demoIds } }
-      });
+      // Everything that points at a demo collaborator without a cascade goes first,
+      // in one transaction so a failure leaves the demo whole (#165). Goals and
+      // actions cascade from plans; objectives, reviews and notes from collaborators.
+      const mine = { collaboratorId: { in: demoIds } };
+      await prisma.$transaction([
+        prisma.developmentPlan.deleteMany({ where: mine }),
+        prisma.assessment.deleteMany({ where: mine }),
+        prisma.evaluationSession.deleteMany({ where: mine }),
+        prisma.kPI.deleteMany({ where: mine }),
+        // A KPI of someone else linked to a demo objective keeps going, unlinked.
+        prisma.kPI.updateMany({ where: { objective: mine }, data: { objectiveId: null } }),
+        prisma.collaborator.deleteMany({ where: { id: { in: demoIds } } }),
+      ]);
 
       res.json({
         collaborators: [],
