@@ -1,5 +1,32 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { API_BASE } from '../lib/apiBase';
+
+// A program that holds the port, accepts the connection and never answers would keep a
+// plain fetch waiting for ever, behind the loading spinner.
+export const CONFIG_TIMEOUT_MS = 5000;
+
+async function getJson(url, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('The local server did not answer in time')), ms);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return { response, data: await response.json() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The desktop app records why its local server could not start (its port held by
+// another program, the server exited). Nothing will answer then: stop waiting.
+async function desktopStartupError() {
+  if (!API_BASE) return null;
+  try {
+    return (await invoke('startup_error')) || null;
+  } catch {
+    return null; // not running inside the desktop app
+  }
+}
 
 /**
  * ConfigContext - Manages system configuration state
@@ -22,9 +49,14 @@ export function ConfigProvider({ children }) {
   const fetchConfig = useCallback(async () => {
     const maxRetries = API_BASE ? 10 : 0; // Only retry in Tauri mode (sidecar may be starting)
     for (let attempt = 0; ; attempt++) {
+      const reason = await desktopStartupError();
+      if (reason) {
+        setError(reason);
+        setIsLoading(false);
+        return;
+      }
       try {
-        const response = await fetch(`${API_BASE}/api/config`);
-        const data = await response.json();
+        const { response, data } = await getJson(`${API_BASE}/api/config`, CONFIG_TIMEOUT_MS);
 
         if (!response.ok) {
           throw new Error(data.error || 'Failed to fetch config');
@@ -41,7 +73,7 @@ export function ConfigProvider({ children }) {
           continue;
         }
         console.error('Error fetching config:', err);
-        setError(err.message);
+        setError((await desktopStartupError()) || err.message);
         setIsLoading(false);
         return;
       }

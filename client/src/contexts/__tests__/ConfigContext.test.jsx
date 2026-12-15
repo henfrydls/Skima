@@ -77,7 +77,7 @@ describe('ConfigContext', () => {
 
     expect(screen.getByTestId('companyName')).toHaveTextContent('TechCorp');
     expect(screen.getByTestId('adminName')).toHaveTextContent('Alice');
-    expect(fetchMock).toHaveBeenCalledWith('/api/config');
+    expect(fetchMock).toHaveBeenCalledWith('/api/config', expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 
   it('isSetup false when server says not setup', async () => {
