@@ -13,7 +13,7 @@ import {
   SKILLS,
   COLLABORATORS,
   ROLE_PROFILES,
-  generateSnapshots,
+  demoTimeline,
 } from '../src/data/seedData.js';
 
 const prisma = new PrismaClient();
@@ -61,7 +61,9 @@ async function main() {
   }
 
   console.log('  Seeding collaborators...');
-  for (const collab of COLLABORATORS) {
+  // Dated relative to today, so Evolution's default range is never empty (#157).
+  const timeline = demoTimeline();
+  for (const collab of timeline.collaborators) {
     await prisma.collaborator.create({ data: collab });
   }
 
@@ -75,7 +77,7 @@ async function main() {
   }
 
   console.log('  Generating chaos test history...');
-  const snapshots = generateSnapshots();
+  const snapshots = timeline.snapshots;
   let totalSessions = 0;
   let totalAssessments = 0;
   let violations = 0;
