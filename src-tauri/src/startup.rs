@@ -5,8 +5,13 @@
 /// - a Skima server left running by a crash or a force-quit, possibly from an older
 ///   version after an update (macOS and Linux; the Windows installer stops it, #129);
 /// - another program.
-/// Only one Skima window runs at a time (single-instance plugin), so a Skima server
-/// already on the port is never a live window's own: it is stopped and started again.
+///
+/// From 1.6.1 only one Skima window runs at a time (single-instance plugin), so a
+/// Skima server already on the port is normally not a live window's own: it is
+/// stopped and started again. During the move from 1.6.0 or earlier it can be: an
+/// old window without the plugin may still be open (a macOS bundle replaced without
+/// reopening, an old AppImage next to the .deb). That window loses its server; the
+/// log says so, and closing it and using the new one is the way out.
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
@@ -34,7 +39,9 @@ pub fn port_is_open(port: u16) -> bool {
 fn http_get(port: u16, path: &str) -> Option<String> {
     let mut stream = TcpStream::connect_timeout(&addr(port), Duration::from_millis(500)).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    stream.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(2)))
+        .ok()?;
     let request = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n");
     stream.write_all(request.as_bytes()).ok()?;
     let mut raw = Vec::new();
@@ -49,7 +56,11 @@ fn http_get(port: u16, path: &str) -> Option<String> {
 /// The version in a /api/checkin-status body: `"version":"1.6.0"`.
 pub fn version_from_status(body: &str) -> Option<String> {
     let rest = body.split_once("\"version\"")?.1;
-    let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    let rest = rest
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start()
+        .strip_prefix('"')?;
     let version = rest.split('"').next()?;
     (!version.is_empty()).then(|| version.to_string())
 }
@@ -63,7 +74,10 @@ pub fn identify(port: u16) -> PortHolder {
     if !port_is_open(port) {
         return PortHolder::Free;
     }
-    if let Some(version) = http_get(port, "/api/checkin-status").as_deref().and_then(version_from_status) {
+    if let Some(version) = http_get(port, "/api/checkin-status")
+        .as_deref()
+        .and_then(version_from_status)
+    {
         return PortHolder::Skima(Some(version));
     }
     match http_get(port, "/api/config") {
@@ -86,7 +100,9 @@ pub fn stop_leftover_servers() {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = std::process::Command::new("pkill").args(["-x", "skima-server"]).output();
+        let _ = std::process::Command::new("pkill")
+            .args(["-x", "skima-server"])
+            .output();
     }
 }
 
@@ -108,7 +124,10 @@ pub fn busy_port_message(port: u16, holder: &PortHolder) -> String {
         PortHolder::Skima(version) => format!(
             "Another Skima local server{} is still running on port {port} and could not be stopped. \
              Restart your computer, or end the \"skima-server\" process, then press Retry.",
-            version.as_deref().map(|v| format!(" (version {v})")).unwrap_or_default()
+            version
+                .as_deref()
+                .map(|v| format!(" (version {v})"))
+                .unwrap_or_default()
         ),
         _ => format!(
             "Port {port} is in use by another program. Skima needs it for its local server. \
@@ -125,7 +144,8 @@ pub fn free_port(port: u16) -> Result<(), String> {
         PortHolder::Free => return Ok(()),
         PortHolder::Skima(version) => {
             println!(
-                "[Skima] A local server is already on port {port} (version {}); stopping it",
+                "[Skima] A local server is already on port {port} (version {}); stopping it. \
+                 A Skima window of an older version still open will lose its connection.",
                 version.as_deref().unwrap_or("unknown")
             );
             stop_leftover_servers();
@@ -142,7 +162,10 @@ pub fn free_port(port: u16) -> Result<(), String> {
 pub fn exited_message(last_error_line: Option<&str>) -> String {
     match last_error_line {
         Some(line) if !line.trim().is_empty() => {
-            format!("Skima's local server stopped while starting: {}", line.trim())
+            format!(
+                "Skima's local server stopped while starting: {}",
+                line.trim()
+            )
         }
         _ => "Skima's local server stopped while starting.".to_string(),
     }
@@ -157,7 +180,10 @@ mod tests {
     fn reads_the_version_from_checkin_status() {
         let body = r#"{"configured":true,"disabled":false,"off":false,"noticeSeen":true,"version":"1.6.0"}"#;
         assert_eq!(version_from_status(body), Some("1.6.0".to_string()));
-        assert_eq!(version_from_status(r#"{"version" : "1.5.2"}"#), Some("1.5.2".to_string()));
+        assert_eq!(
+            version_from_status(r#"{"version" : "1.5.2"}"#),
+            Some("1.5.2".to_string())
+        );
     }
 
     #[test]
@@ -184,8 +210,14 @@ mod tests {
 
     #[test]
     fn exited_message_keeps_the_server_reason() {
-        assert!(exited_message(Some("  Failed to initialize database: disk full ")).ends_with("disk full"));
-        assert_eq!(exited_message(None), "Skima's local server stopped while starting.");
+        assert!(
+            exited_message(Some("  Failed to initialize database: disk full "))
+                .ends_with("disk full")
+        );
+        assert_eq!(
+            exited_message(None),
+            "Skima's local server stopped while starting."
+        );
     }
 
     #[test]

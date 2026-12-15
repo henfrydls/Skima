@@ -14,6 +14,7 @@ import { authMiddleware, hasValidToken } from './middleware/auth.js';
 import { demoModeMiddleware } from './middleware/demo.js';
 import { requireApiHeader, DESKTOP_ORIGINS } from './middleware/apiHeader.js';
 import { hostCheck } from './middleware/hostCheck.js';
+import { oneLine } from './oneLine.js';
 import { listen, listenHost } from './listenHost.js';
 
 // Re-export prisma for any routes that still import from index
@@ -1701,7 +1702,7 @@ if (isDirectRun) {
     });
   }).catch(err => {
     // One line with the prefix: the desktop app shows the last such line as the reason.
-    console.error(`[Skima Server] Failed to start: ${err.message}`);
+    console.error(`[Skima Server] Failed to start: ${oneLine(err.message)}`);
     if (err.cause?.stack) console.error(err.cause.stack);
     process.exit(1);
   });

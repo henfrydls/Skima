@@ -59,9 +59,6 @@ async fn prepare_for_update(state: State<'_, SidecarState>) -> Result<(), String
 /// Also the window's Retry after a failed start.
 #[tauri::command]
 async fn restart_sidecar(app: AppHandle) -> Result<(), String> {
-    if app.state::<SidecarState>().0.lock().unwrap().is_some() {
-        return Ok(());
-    }
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || launch(&handle))
         .await
@@ -77,6 +74,15 @@ fn startup_error(state: State<'_, StartupError>) -> Option<String> {
 /// Free the port, start the sidecar and wait for it. Records the reason on failure
 /// and clears it on success.
 fn launch(app: &AppHandle) -> Result<(), String> {
+    // One start at a time: a second one would find the first's server on the port
+    // and stop it.
+    static LAUNCHING: Mutex<()> = Mutex::new(());
+    let _one_at_a_time = LAUNCHING.lock().unwrap_or_else(|e| e.into_inner());
+    // A sidecar that is still running is kept (Retry pressed twice, or after an
+    // update that did not stop it). One that ended is cleared on Terminated.
+    if app.state::<SidecarState>().0.lock().unwrap().is_some() {
+        return Ok(());
+    }
     let result = startup::free_port(SIDECAR_PORT)
         .and_then(|()| start_sidecar(app))
         .and_then(|run| wait_for_sidecar(SIDECAR_PORT, 30, &run));
@@ -127,6 +133,8 @@ fn start_sidecar(app: &AppHandle) -> Result<Arc<SidecarRun>, String> {
 
     let run = Arc::new(SidecarRun::default());
     let events = Arc::clone(&run);
+    let pid = child.pid();
+    let app_events = app.clone();
 
     // Log sidecar stdout/stderr
     tauri::async_runtime::spawn(async move {
@@ -147,6 +155,18 @@ fn start_sidecar(app: &AppHandle) -> Result<Arc<SidecarRun>, String> {
                 }
                 CommandEvent::Terminated(payload) => {
                     events.exited.store(true, Ordering::SeqCst);
+                    // Forget this child if it is still the one kept, so Retry can start
+                    // a new one; and give the window a reason if it was not stopped
+                    // on purpose (exit and prepare_for_update take the child first).
+                    let state = app_events.state::<SidecarState>();
+                    let mut kept = state.0.lock().unwrap();
+                    if kept.as_ref().map(|c| c.pid()) == Some(pid) {
+                        *kept = None;
+                        drop(kept);
+                        let reason =
+                            startup::exited_message(events.last_error.lock().unwrap().as_deref());
+                        *app_events.state::<StartupError>().0.lock().unwrap() = Some(reason);
+                    }
                     println!(
                         "[Sidecar] Process terminated with code: {:?}, signal: {:?}",
                         payload.code, payload.signal
@@ -166,7 +186,9 @@ fn start_sidecar(app: &AppHandle) -> Result<Arc<SidecarRun>, String> {
 fn wait_for_sidecar(port: u16, max_seconds: u32, run: &SidecarRun) -> Result<(), String> {
     for attempt in 1..=(max_seconds * 2) {
         if run.exited.load(Ordering::SeqCst) {
-            return Err(startup::exited_message(run.last_error.lock().unwrap().as_deref()));
+            return Err(startup::exited_message(
+                run.last_error.lock().unwrap().as_deref(),
+            ));
         }
         if startup::port_is_open(port) {
             println!("[Skima] Sidecar ready (check {attempt})");
