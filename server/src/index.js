@@ -1,4 +1,5 @@
 import express from 'express';
+import { readProfileSkills, isValidProfileSkills } from './profileSkills.js';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
@@ -217,6 +218,8 @@ export function createApp() {
           prisma.snapshot.deleteMany(),
           prisma.skill.deleteMany(),
           prisma.category.deleteMany(),
+          // A new workspace starts with no backup history from the old one (#167).
+          prisma.backupLog.deleteMany(),
         ]);
       }
 
@@ -376,7 +379,7 @@ export function createApp() {
       const activeSkillIds = new Set(skills.map(s => s.id));
       const roleProfiles = {};
       roleProfilesRaw.forEach(p => {
-        roleProfiles[p.rol] = typeof p.skills === 'string' ? JSON.parse(p.skills) : p.skills;
+        roleProfiles[p.rol] = readProfileSkills(p.skills);
       });
 
       // Pre-compute lookup maps to avoid N+1 deep includes
@@ -654,29 +657,32 @@ export function createApp() {
   // POST /api/reset-database - Wipe all data and return to setup
   app.post('/api/reset-database', authMiddleware, async (req, res) => {
     try {
-      // Delete new people development tables first (FK dependencies)
-      await prisma.developmentAction.deleteMany();
-      await prisma.developmentGoal.deleteMany();
-      await prisma.developmentPlan.deleteMany();
-      await prisma.checkIn.deleteMany();
-      await prisma.keyResult.deleteMany();
-      await prisma.objective.deleteMany();
-      await prisma.timePeriod.deleteMany();
-      await prisma.reviewSkillRating.deleteMany();
-      await prisma.review.deleteMany();
-      await prisma.reviewCycle.deleteMany();
-      await prisma.kPIEntry.deleteMany();
-      await prisma.kPI.deleteMany();
-      await prisma.checkInNote.deleteMany();
-      // Original tables
-      await prisma.assessment.deleteMany();
-      await prisma.evaluationSession.deleteMany();
-      await prisma.collaborator.deleteMany();
-      await prisma.roleProfile.deleteMany();
-      await prisma.snapshot.deleteMany();
-      await prisma.skill.deleteMany();
-      await prisma.category.deleteMany();
-      await prisma.systemConfig.deleteMany();
+      // All or nothing, children before parents. The backup history goes too: the
+      // fresh workspace must not list exports and restores of the old one (#167).
+      await prisma.$transaction([
+        prisma.developmentAction.deleteMany(),
+        prisma.developmentGoal.deleteMany(),
+        prisma.developmentPlan.deleteMany(),
+        prisma.checkIn.deleteMany(),
+        prisma.keyResult.deleteMany(),
+        prisma.objective.deleteMany(),
+        prisma.timePeriod.deleteMany(),
+        prisma.reviewSkillRating.deleteMany(),
+        prisma.review.deleteMany(),
+        prisma.reviewCycle.deleteMany(),
+        prisma.kPIEntry.deleteMany(),
+        prisma.kPI.deleteMany(),
+        prisma.checkInNote.deleteMany(),
+        prisma.assessment.deleteMany(),
+        prisma.evaluationSession.deleteMany(),
+        prisma.collaborator.deleteMany(),
+        prisma.roleProfile.deleteMany(),
+        prisma.snapshot.deleteMany(),
+        prisma.skill.deleteMany(),
+        prisma.category.deleteMany(),
+        prisma.backupLog.deleteMany(),
+        prisma.systemConfig.deleteMany(),
+      ]);
 
       res.json({ success: true });
     } catch (error) {
@@ -882,7 +888,7 @@ export function createApp() {
         // Clean up role profiles that reference this skill
         const profiles = await tx.roleProfile.findMany();
         for (const profile of profiles) {
-          const skills = typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills;
+          const skills = readProfileSkills(profile.skills);
           if (skills[String(skillId)]) {
             delete skills[String(skillId)];
             await tx.roleProfile.update({
@@ -933,6 +939,22 @@ export function createApp() {
     { key: 'reviewSkillRatings', model: 'reviewSkillRating' },
     { key: 'kpiEntries', model: 'kPIEntry' },
   ];
+
+  // A collection of an imported file that the database refused. Nothing is kept:
+  // the restore transaction rolls back.
+  class ImportCollectionError extends Error {
+    constructor(collection, cause) {
+      const reasons = {
+        P2002: 'two records share an id or a value that must be unique',
+        P2003: 'a record refers to another one that is not in the file',
+      };
+      const reason = reasons[cause?.code]
+        || (cause?.name === 'PrismaClientValidationError' ? 'a record has a missing field or a field of the wrong type' : 'a record could not be saved');
+      super(`Could not import ${collection}: ${reason}.`);
+      this.collection = collection;
+      this.cause = cause;
+    }
+  }
 
   // How many pre-restore snapshots to retain on disk (oldest pruned first).
   const SNAPSHOT_RETENTION = 10;
@@ -999,6 +1021,19 @@ export function createApp() {
         if (data[key] !== undefined && !Array.isArray(data[key])) {
           return res.status(400).json({ message: `Invalid data format: ${key} must be an array` });
         }
+        const bad = (data[key] || []).findIndex((row) => !row || typeof row !== 'object' || Array.isArray(row));
+        if (bad !== -1) {
+          return res.status(400).json({ message: `Invalid data format: ${key}[${bad}] is not a record` });
+        }
+      }
+      // A role profile whose skills are not a JSON object would break every page
+      // that reads profiles after the restore (#168).
+      const badProfile = (data.roleProfiles || []).findIndex((p) => !isValidProfileSkills(p.skills));
+      if (badProfile !== -1) {
+        const name = data.roleProfiles[badProfile].rol;
+        return res.status(400).json({
+          message: `Invalid data format: roleProfiles[${badProfile}]${typeof name === 'string' ? ` ("${name.slice(0, 80)}")` : ''} has skills that are not valid JSON`,
+        });
       }
 
       // Pre-restore safety snapshot: dump the CURRENT state to a file before the
@@ -1040,8 +1075,12 @@ export function createApp() {
         for (const { key, model } of BACKUP_MODELS) {
           const rows = data[key];
           if (Array.isArray(rows) && rows.length > 0) {
-            const { count } = await tx[model].createMany({ data: rows });
-            recordsInserted += count;
+            try {
+              const { count } = await tx[model].createMany({ data: rows });
+              recordsInserted += count;
+            } catch (err) {
+              throw new ImportCollectionError(key, err);
+            }
           }
         }
         // Log the restore as the LAST statement in the transaction. BackupLog is
@@ -1072,6 +1111,10 @@ export function createApp() {
         });
       } catch (logErr) {
         console.error('[API] restore failure log failed:', logErr.message);
+      }
+      // A record the file got wrong is the file's problem: say which collection.
+      if (error instanceof ImportCollectionError) {
+        return res.status(400).json({ message: error.message, collection: error.collection });
       }
       res.status(500).json({ message: 'Error importing data' });
     }
@@ -1132,7 +1175,7 @@ export function createApp() {
       // Transform to { "UX Designer": { "1": "C", ... }, ... }
       const result = {};
       profiles.forEach(p => {
-        result[p.rol] = typeof p.skills === 'string' ? JSON.parse(p.skills) : p.skills;
+        result[p.rol] = readProfileSkills(p.skills);
       });
       res.json(result);
     } catch (error) {
@@ -1149,7 +1192,7 @@ export function createApp() {
       if (!profile) {
         return res.status(404).json({ message: 'Profile not found' });
       }
-      res.json(typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills);
+      res.json(readProfileSkills(profile.skills));
     } catch (error) {
       console.error('[API] GET /api/role-profiles/:rol failed:', error);
       res.status(500).json({ message: 'Error fetching role profile' });
@@ -1179,7 +1222,7 @@ export function createApp() {
       res.json({
         id: profile.id,
         rol: profile.rol,
-        skills: typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills
+        skills: readProfileSkills(profile.skills)
       });
     } catch (error) {
       console.error('[API] PUT /api/role-profiles/:rol failed:', error);
@@ -1266,7 +1309,7 @@ export function createApp() {
       res.json({
         id: profile.id,
         rol: profile.rol,
-        skills: typeof profile.skills === 'string' ? JSON.parse(profile.skills) : profile.skills
+        skills: readProfileSkills(profile.skills)
       });
     } catch (error) {
       console.error('[API] POST /api/role-profiles failed:', error);
@@ -1326,7 +1369,7 @@ export function createApp() {
 
       const roleProfile = await prisma.roleProfile.findUnique({ where: { rol: collab.rol } });
       const profileSkills = roleProfile 
-        ? (typeof roleProfile.skills === 'string' ? JSON.parse(roleProfile.skills) : roleProfile.skills)
+        ? (readProfileSkills(roleProfile.skills))
         : {};
 
       // Validate and upsert each assessment
@@ -1526,7 +1569,7 @@ export function createApp() {
       // Get role profile for criticidad
       const roleProfile = await prisma.roleProfile.findUnique({ where: { rol: collab.rol } });
       const profileSkills = roleProfile 
-        ? (typeof roleProfile.skills === 'string' ? JSON.parse(roleProfile.skills) : roleProfile.skills)
+        ? (readProfileSkills(roleProfile.skills))
         : {};
 
       // Detect role change: compare current role with last evaluation's snapshot
