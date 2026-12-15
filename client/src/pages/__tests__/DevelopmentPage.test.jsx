@@ -134,7 +134,8 @@ describe('DevelopmentPage', () => {
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('status=draft')
+        expect.stringContaining('status=draft'),
+        expect.anything()
       );
     });
   });
@@ -172,5 +173,36 @@ describe('DevelopmentPage', () => {
     await waitFor(() => {
       expect(screen.getByText('No active plans found. Create plans in Settings \u2192 Development.')).toBeInTheDocument();
     });
+  });
+
+  // #175: a quick filter change, and a failed load.
+  it('shows the latest filter even when an earlier answer arrives last', async () => {
+    let answerAll;
+    global.fetch
+      .mockReturnValueOnce(new Promise((resolve) => { answerAll = resolve; }))
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([mockDraftPlan]) });
+    renderPage();
+
+    fireEvent.click(screen.getByText('Draft'));
+    await waitFor(() => expect(screen.getByText(mockDraftPlan.title)).toBeInTheDocument());
+
+    answerAll({ ok: true, json: () => Promise.resolve([mockPlan]) });
+    await new Promise((r) => setTimeout(r, 250));
+
+    expect(screen.getByText(mockDraftPlan.title)).toBeInTheDocument();
+    expect(screen.queryByText('Q2 Growth Plan')).not.toBeInTheDocument();
+  });
+
+  it('says the plans could not be loaded, and Try again loads them', async () => {
+    global.fetch
+      .mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.resolve({}) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([mockPlan]) });
+    renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Development plans could not be loaded.');
+    fireEvent.click(screen.getByText('Try again'));
+
+    await waitFor(() => expect(screen.getByText('Q2 Growth Plan')).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

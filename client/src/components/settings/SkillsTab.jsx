@@ -21,6 +21,7 @@ import LoginModal from '../auth/LoginModal';
 import ConfirmModal from '../common/ConfirmModal';
 import EmptyState from '../common/EmptyState';
 import ToastUndo from '../common/ToastUndo';
+import { deferAction } from '../../lib/deferredActions';
 import Button from '../common/Button';
 import { getCategoryColor } from '../../lib/categoryColors';
 
@@ -396,11 +397,12 @@ export default function SkillsTab({ isActive = false }) {
     });
   };
 
-  const executeDelete = async (skill) => {
+  const executeDelete = async (skill, leaving = false) => {
       try {
         const res = await fetch(`${API_BASE}/api/skills/${skill.id}`, {
           method: 'DELETE',
-          headers: getHeaders()
+          headers: getHeaders(),
+          keepalive: leaving
         });
         if (!res.ok) {
           if (res.status === 403) {
@@ -427,11 +429,11 @@ export default function SkillsTab({ isActive = false }) {
     const previousSkills = [...skills];
     setSkills(skills.filter(s => s.id !== skill.id));
     
-    // 2. Ref-like tracking for cancellation
-    let isUndone = false;
+    // 2. The delete waits out the undo window (sent at once if the page goes away)
+    let action;
     
     const handleUndo = () => {
-      isUndone = true;
+      action.cancel();
       setSkills(previousSkills);
       toast.success('Action undone');
     };
@@ -446,12 +448,7 @@ export default function SkillsTab({ isActive = false }) {
     ), { duration: 4000, id: `del-${skill.id}` });
     
     // 3. Delayed API Call
-    setTimeout(() => {
-      // If we are still "deleted" (meaning undo wasn't called impacting state logic)
-      if(!isUndone) {
-         executeDelete(skill);
-      }
-    }, 4100); 
+    action = deferAction(`del-skill-${skill.id}`, (leaving) => executeDelete(skill, leaving), 4100);
   };
   
 

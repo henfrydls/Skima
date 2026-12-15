@@ -329,4 +329,32 @@ describe('CategoriesTab', () => {
       });
     }
   });
+
+  // #178: a failed save is a message; the list stays.
+  it('keeps the list when a save fails, and says so', async () => {
+    const toast = (await import('react-hot-toast')).default;
+    const toastError = vi.spyOn(toast, 'error');
+    render(<CategoriesTab />);
+    await waitFor(() => expect(screen.getByText(/Active Cat/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText(/New Category/i));
+    await waitFor(() => expect(document.querySelector('form')).toBeInTheDocument());
+    const form = document.querySelector('form');
+    const [nombre, abrev] = form.querySelectorAll('input');
+    fireEvent.change(nombre, { target: { value: 'Will Fail' } });
+    fireEvent.change(abrev, { target: { value: 'WF' } });
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) }));
+
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Error creating category'));
+    expect(screen.getByText(/Active Cat/i)).toBeInTheDocument();
+    expect(screen.queryByText('Retry')).not.toBeInTheDocument();
+  });
+
+  it('still shows the error screen when the first load fails', async () => {
+    globalThis.fetch = vi.fn(() => Promise.reject(new Error('Network error')));
+    render(<CategoriesTab />);
+    expect(await screen.findByText('Error loading categories')).toBeInTheDocument();
+  });
 });

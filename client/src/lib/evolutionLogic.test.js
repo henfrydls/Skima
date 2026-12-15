@@ -19,41 +19,37 @@ import {
 // ============================================
 
 describe('formatMonthShort', () => {
-  it('should format an ISO date to short Spanish month + 2-digit year', () => {
+  it('formats an ISO date as a short English month + 2-digit year, like the rest of the app (#156)', () => {
     const result = formatMonthShort('2024-01-15');
-    // "ene 24" in es-ES locale
-    expect(result).toMatch(/ene\.?\s*24/i);
+    expect(result).toBe("Jan 24");
   });
 
   it('should handle mid-year dates', () => {
     // Use mid-month date to avoid UTC-to-local timezone boundary shifts
     const result = formatMonthShort('2025-07-15');
-    expect(result).toMatch(/jul\.?\s*25/i);
+    expect(result).toBe("Jul 25");
   });
 
   it('should handle end-of-year dates', () => {
     const result = formatMonthShort('2023-12-31');
-    expect(result).toMatch(/dic\.?\s*23/i);
+    expect(result).toMatch(/^Dec 23$/);
   });
 
   it('should handle leap year date', () => {
     const result = formatMonthShort('2024-02-29');
-    expect(result).toMatch(/feb\.?\s*24/i);
+    expect(result).toBe("Feb 24");
   });
 });
 
 describe('formatMonthFull', () => {
-  it('should format an ISO date to full Spanish month + full year', () => {
+  it('formats an ISO date as a full English month + year (#156)', () => {
     const result = formatMonthFull('2024-01-15');
-    // "enero de 2024" or "enero 2024" depending on locale implementation
-    expect(result.toLowerCase()).toContain('enero');
-    expect(result).toContain('2024');
+    expect(result).toBe('January 2024');
   });
 
   it('should handle different months', () => {
     const result = formatMonthFull('2025-06-10');
-    expect(result.toLowerCase()).toContain('junio');
-    expect(result).toContain('2025');
+    expect(result).toBe('June 2025');
   });
 });
 

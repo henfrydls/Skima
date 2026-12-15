@@ -23,6 +23,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import LoginModal from '../auth/LoginModal';
 import EmptyState from '../common/EmptyState';
 import ToastUndo from '../common/ToastUndo';
+import { deferAction } from '../../lib/deferredActions';
 import Button from '../common/Button';
 import toast from 'react-hot-toast';
 import { PRESET_COLORS, getCategoryColor, setCategoryColor } from '../../lib/categoryColors';
@@ -415,6 +416,15 @@ export default function CategoriesTab() {
   const [skills, setSkills] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Once the list has loaded, a failed save is a message over it, not a screen that
+  // replaces the tab and needs a reload (#178). Only a failed first load is that.
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (error && loaded.current) {
+      toast.error(error);
+      setError(null);
+    }
+  }, [error]);
   const [showModal, setShowModal] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
@@ -464,6 +474,7 @@ export default function CategoriesTab() {
         
         setCategories(catData);
         setSkills(skillData);
+        loaded.current = true;
       } catch (err) {
         setError('Error loading categories');
         console.error(err);
@@ -577,9 +588,9 @@ export default function CategoriesTab() {
     setArchiveConfirm({ show: false, category: null });
 
     // 2. Undo Logic
-    let isUndone = false;
+    let action;
     const handleUndo = () => {
-      isUndone = true;
+      action.cancel();
       setCategories(prevCategories);
       setSkills(prevSkills);
       toast.success('Archive undone');
@@ -596,13 +607,13 @@ export default function CategoriesTab() {
       />
     ), { duration: 4000, id: `arch-${category.id}` });
 
-    // 4. Delayed API Call
-    setTimeout(async () => {
-      if (!isUndone) {
+    // 4. Delayed API Call (sent at once if the page goes away first)
+    action = deferAction(`arch-cat-${category.id}`, async (leaving) => {
          try {
             const res = await fetch(`${API_BASE}/api/categories/${category.id}`, {
               method: 'DELETE',
-              headers: getHeaders()
+              headers: getHeaders(),
+              keepalive: leaving
             });
             if (!res.ok) {
               if (res.status === 403) {
@@ -622,7 +633,6 @@ export default function CategoriesTab() {
             setCategories(prevCategories);
             setSkills(prevSkills);
          }
-      }
     }, 4100);
   };
 
@@ -711,7 +721,7 @@ export default function CategoriesTab() {
   }
 
   // Error state
-  if (error) {
+  if (error && !loaded.current) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
         <AlertCircle size={48} className="text-critical mb-4" />

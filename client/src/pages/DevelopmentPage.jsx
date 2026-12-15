@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Target } from 'lucide-react';
+import { Target, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EmptyState, DevelopmentSkeleton } from '../components/common';
 import { PlanCard } from '../components/development';
@@ -25,16 +25,23 @@ export default function DevelopmentPage() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [visible, setVisible] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const isFirstLoad = useRef(true);
+  // Only the latest request may update the page: a quick filter change must not
+  // show an earlier filter's answer (#175).
+  const latestRequest = useRef(0);
 
-  const fetchPlans = useCallback(async () => {
+  const fetchPlans = useCallback(async (signal) => {
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current && !signal?.aborted;
     try {
       const url = filter === 'all'
         ? `${API_BASE}/api/development-plans`
         : `${API_BASE}/api/development-plans?status=${filter}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { signal });
       if (!res.ok) throw new Error('Failed to fetch plans');
       const data = await res.json();
+      if (!isLatest()) return;
       // Sort: active first, then cancelled, completed, draft last
       const statusOrder = { active: 0, cancelled: 1, completed: 2, draft: 3 };
       data.sort((a, b) => (statusOrder[a.status] ?? 1) - (statusOrder[b.status] ?? 1));
@@ -43,20 +50,28 @@ export default function DevelopmentPage() {
       setVisible(false);
       // Small delay for fade-out, then update data
       setTimeout(() => {
+        if (!isLatest()) return;
         setPlans(data);
+        setLoadError(false);
         setInitialLoading(false);
         isFirstLoad.current = false;
         // Fade in after data update
         requestAnimationFrame(() => setVisible(true));
       }, isFirstLoad.current ? 0 : 150);
     } catch (err) {
+      if (err?.name === 'AbortError' || !isLatest()) return;
+      // Say so on the page instead of leaving it blank (#175).
       toast.error('Failed to load development plans');
+      setLoadError(true);
       setInitialLoading(false);
+      setVisible(true);
     }
   }, [filter]);
 
   useEffect(() => {
-    fetchPlans();
+    const controller = new AbortController();
+    fetchPlans(controller.signal);
+    return () => controller.abort();
   }, [fetchPlans]);
 
   return (
@@ -90,6 +105,14 @@ export default function DevelopmentPage() {
       {/* Content */}
       {initialLoading ? (
         <DevelopmentSkeleton />
+      ) : loadError ? (
+        <div role="alert" className="flex flex-col items-center justify-center py-16 text-center">
+          <AlertCircle size={40} className="text-critical mb-3" />
+          <p className="text-gray-700">Development plans could not be loaded.</p>
+          <button onClick={() => fetchPlans()} className="mt-3 text-primary hover:underline">
+            Try again
+          </button>
+        </div>
       ) : plans.length === 0 ? (
         <div className={`transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`}>
           <EmptyState
