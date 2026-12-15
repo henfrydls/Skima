@@ -562,9 +562,12 @@ router.get('/development-plans/:id/progress', async (req, res) => {
       .map(goal => {
         const totalActions = goal.actions.filter(a => a.status !== 'skipped').length;
         const completedActions = goal.actions.filter(a => a.status === 'completed').length;
+        // All actions skipped: nothing left to do, so the goal is done. No actions at
+        // all: nothing done yet. The client's lib/developmentProgress.js agrees (#197).
+        const allSkipped = goal.actions.length > 0 && totalActions === 0;
         const progress = totalActions > 0
           ? Math.round((completedActions / totalActions) * 100)
-          : 0;
+          : (allSkipped ? 100 : 0);
 
         return {
           id: goal.id,

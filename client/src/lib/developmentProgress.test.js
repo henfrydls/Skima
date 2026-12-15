@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countableActions, goalProgress, planProgress, isGoalDone } from './developmentProgress';
+import { countableActions, countableGoals, goalProgress, planProgress, isGoalDone } from './developmentProgress';
 
 const a = (status) => ({ status });
 
@@ -16,11 +16,25 @@ describe('developmentProgress', () => {
     expect(isGoalDone(actions)).toBe(true);
   });
 
-  it('a goal with no countable actions is at 0% and not done', () => {
+  it('a goal with no actions is at 0% and not done', () => {
     expect(goalProgress([]).percent).toBe(0);
-    expect(goalProgress([a('skipped')])).toEqual({ completed: 0, total: 0, percent: 0 });
-    expect(isGoalDone([a('skipped')])).toBe(false);
+    expect(isGoalDone([])).toBe(false);
     expect(isGoalDone(undefined)).toBe(false);
+  });
+
+  // #197: nothing is left to do, as GET /development-plans/:id/progress says.
+  it('a goal whose actions are all skipped is done at 100%', () => {
+    expect(goalProgress([a('skipped'), a('skipped')])).toEqual({ completed: 0, total: 0, percent: 100 });
+    expect(isGoalDone([a('skipped')])).toBe(true);
+  });
+
+  it('cancelled goals are left out of plan progress, as on the server (#197)', () => {
+    const goals = [
+      { status: 'in_progress', actions: [a('completed'), a('not_started')] },
+      { status: 'cancelled', actions: [a('not_started'), a('not_started')] },
+    ];
+    expect(planProgress(goals)).toEqual({ completed: 1, total: 2, percent: 50 });
+    expect(countableGoals(goals)).toHaveLength(1);
   });
 
   // The issue's case: Settings showed 45% (9/20) and the detail 43% (9/21).

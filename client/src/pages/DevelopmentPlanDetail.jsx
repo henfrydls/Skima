@@ -7,7 +7,7 @@ import { GoalAccordion } from '../components/development';
 import { API_BASE } from '../lib/apiBase';
 import { PLAN_STATUS_BADGES } from '../lib/developmentConstants';
 import { formatDateOnly } from '../lib/dateOnly';
-import { planProgress, isGoalDone } from '../lib/developmentProgress';
+import { planProgress, isGoalDone, countableGoals } from '../lib/developmentProgress';
 
 /**
  * DevelopmentPlanDetail - Read-only detail view for a single development plan
@@ -179,7 +179,7 @@ export default function DevelopmentPlanDetail() {
             <Target size={16} className="text-primary" />
             <div>
               <p className="text-sm font-medium text-gray-700">
-                {goals.filter(g => isGoalDone(g.actions)).length}/{goals.length}
+                {countableGoals(goals).filter(g => isGoalDone(g.actions)).length}/{countableGoals(goals).length}
               </p>
               <p className="text-xs text-gray-400">Goals</p>
             </div>

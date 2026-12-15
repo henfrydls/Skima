@@ -9,21 +9,30 @@ const ratio = (completed, total) => ({
   percent: total > 0 ? Math.round((completed / total) * 100) : 0,
 });
 
+// A goal whose actions are all skipped has nothing left to do: it is done (100%), as
+// GET /development-plans/:id/progress says (#197). A goal with no actions at all is not.
+const onlySkipped = (actions = []) => actions.length > 0 && countableActions(actions).length === 0;
+
 export function goalProgress(actions = []) {
   const countable = countableActions(actions);
-  return ratio(countable.filter((a) => a.status === 'completed').length, countable.length);
+  const progress = ratio(countable.filter((a) => a.status === 'completed').length, countable.length);
+  return onlySkipped(actions) ? { ...progress, percent: 100 } : progress;
 }
+
+/** The goals that count: a cancelled goal is left out of plan progress and of the goals total (#197). */
+export const countableGoals = (goals = []) => goals.filter((g) => g.status !== 'cancelled');
 
 /** Aggregated over every goal's countable actions, so it agrees with the goals shown. */
 export function planProgress(goals = []) {
-  return goals.reduce((acc, goal) => {
+  return countableGoals(goals).reduce((acc, goal) => {
     const { completed, total } = goalProgress(goal.actions);
     return ratio(acc.completed + completed, acc.total + total);
   }, ratio(0, 0));
 }
 
-/** All countable actions completed, and at least one of them. */
+/** All countable actions completed, and at least one of them; or all actions skipped. */
 export function isGoalDone(actions = []) {
+  if (onlySkipped(actions)) return true;
   const { completed, total } = goalProgress(actions);
   return total > 0 && completed === total;
 }
