@@ -130,8 +130,13 @@ jobs:
             if (-not [Environment]::GetEnvironmentVariable($n)) { throw "repository variable $n is empty" }
           }
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust (pinned)
+        # Pinned like the Tauri CLI: Cargo 1.100 moved OUT_DIR one level deeper, and
+        # tauri-build 2.5.5 then copies the sidecar to target/<profile>/build/ instead of
+        # next to the app. 1.99.1 built 1.6.0.
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
