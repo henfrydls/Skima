@@ -104,6 +104,24 @@ describe('API Routes', () => {
       expect(res.body.esDemo).toBe(false);
     });
 
+    it('saves the email typed in the form (#163)', async () => {
+      const res = await request(app)
+        .post('/api/collaborators')
+        .send({ nombre: 'With Email', rol: 'Designer', email: '  person@example.invalid ' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.email).toBe('person@example.invalid');
+      expect((await prisma.collaborator.findUnique({ where: { id: res.body.id } })).email).toBe('person@example.invalid');
+    });
+
+    it('refuses an email that is not text', async () => {
+      const res = await request(app)
+        .post('/api/collaborators')
+        .send({ nombre: 'Bad Email', rol: 'Designer', email: { $gt: '' } });
+
+      expect(res.status).toBe(400);
+    });
+
     it('should return 400 if nombre is missing', async () => {
       const res = await request(app)
         .post('/api/collaborators')

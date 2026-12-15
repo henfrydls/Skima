@@ -498,8 +498,11 @@ export function createApp() {
   app.post('/api/collaborators', authMiddleware, async (req, res) => {
     try {
       // esDemo is never taken from the client: only seeding the demo sets it.
-      const { nombre, rol, skills } = req.body;
+      const { nombre, rol, skills, email } = req.body;
 
+      if (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) {
+        return res.status(400).json({ message: 'Email must be text under 254 characters' });
+      }
       if (!nombre || typeof nombre !== 'string' || nombre.trim().length === 0) {
         return res.status(400).json({ message: 'Collaborator name is required' });
       }
@@ -513,7 +516,9 @@ export function createApp() {
       const collaborator = await prisma.collaborator.create({
         data: {
           nombre,
-          rol
+          rol,
+          // The email typed in "New Collaborator" was dropped (#163).
+          ...(typeof email === 'string' && email.trim() && { email: email.trim() })
         }
       });
 
@@ -538,6 +543,7 @@ export function createApp() {
         id: collaborator.id,
         nombre: collaborator.nombre,
         rol: collaborator.rol,
+        email: collaborator.email,
         esDemo: collaborator.esDemo,
         skills: skills || {}
       });
@@ -1642,11 +1648,20 @@ export function createApp() {
         return res.status(404).json({ message: 'Evaluation not found' });
       }
 
-      await prisma.assessment.deleteMany({
-        where: { evaluationSessionId: session.id }
+      // All or nothing, and "last evaluated" moves back to the latest evaluation left
+      // (or none) instead of pointing at the deleted one (#164).
+      await prisma.$transaction(async (tx) => {
+        await tx.assessment.deleteMany({ where: { evaluationSessionId: session.id } });
+        await tx.evaluationSession.delete({ where: { id: session.id } });
+        const latest = await tx.evaluationSession.findFirst({
+          where: { collaboratorId: session.collaboratorId },
+          orderBy: { evaluatedAt: 'desc' },
+        });
+        await tx.collaborator.update({
+          where: { id: session.collaboratorId },
+          data: { lastEvaluated: latest?.evaluatedAt ?? null },
+        });
       });
-
-      await prisma.evaluationSession.delete({ where: { uuid } });
 
       res.json({ success: true });
     } catch (error) {
