@@ -249,13 +249,15 @@ jobs:
 
   # The installer hooks (src-tauri/windows/hooks.nsh) stop a sidecar left running by a
   # killed Skima.exe, which otherwise locks skima-server.exe and makes installing over it
-  # fail. This runs them in a small test installer, without building the app.
+  # fail; close a running Skima before an older version's uninstaller runs; and delete a
+  # skima.exe that exits late after our own uninstaller killed it. This runs them in small
+  # test installers, without building the app.
   nsis-hooks:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installer hooks stop a running sidecar
+      - name: Installer hooks stop Skima and its sidecar
         shell: pwsh
         run: |
           $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -301,3 +303,49 @@ jobs:
           Remove-Item "$inst\skima-server.exe" -Force
           $run = Start-Process (Join-Path $work 'hooks-install.exe') -ArgumentList '/S', "/D=$inst" -Wait -PassThru
           if ($run.ExitCode -ne 0) { throw "the hook failed with nothing to stop (exit $($run.ExitCode))" }
+
+          # The Welcome-page callback is attached the way Tauri's template declares that page.
+          & $makensis /V2 /WX "/DOUTFILE=$work\hooks-mui.exe" src-tauri\windows\hooks-mui-test.nsi | Out-Host
+          if ($LASTEXITCODE) { throw 'hooks.nsh does not attach its Welcome-page callback under MUI' }
+
+          # "Uninstall before installing" over a running Skima: the Welcome-page step must close
+          # skima.exe and its sidecar in the install folder, and only those, before the older
+          # uninstaller runs (an old uninstaller deletes skima.exe 500 ms after killing it).
+          function Start-StandIn([string]$path, [string[]]$pingArgs) {
+            Copy-Item "$env:SystemRoot\System32\PING.EXE" $path -Force
+            Start-Process $path -ArgumentList $pingArgs -WindowStyle Hidden -PassThru
+          }
+          & $makensis /V2 "/DOUTFILE=$work\hooks-reinstall.exe" /DREINSTALL src-tauri\windows\hooks-test.nsi | Out-Host
+          if ($LASTEXITCODE) { throw 'makensis failed (reinstall)' }
+          $app = Start-StandIn "$inst\skima.exe" @('-t', '127.0.0.1')
+          $side = Start-StandIn "$inst\skima-server.exe" @('-t', '127.0.0.1')
+          $decoy = Start-StandIn "$other\skima.exe" @('-t', '127.0.0.1')
+          try {
+            $run = Start-Process "$work\hooks-reinstall.exe" -ArgumentList '/S', "/D=$inst" -Wait -PassThru
+            Write-Host "reinstall -> exit $($run.ExitCode), app stopped: $($app.HasExited), sidecar stopped: $($side.HasExited), other copy stopped: $($decoy.HasExited)"
+            if ($decoy.HasExited) { throw 'the reinstall step stopped a skima.exe outside the install folder' }
+            if (-not ($app.HasExited -and $side.HasExited)) { throw 'the reinstall step did not stop Skima and its sidecar' }
+            if ($run.ExitCode -ne 0) { throw "the reinstall step left a file locked (exit $($run.ExitCode))" }
+          } finally {
+            Stop-Process -Id $app.Id, $side.Id, $decoy.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+          }
+
+          # Our own uninstaller: a skima.exe that exits a few seconds after the kill must still
+          # be deleted. The stand-in pings 4 times (about 3 s) and then exits.
+          foreach ($kind in 'nohook', 'hook') {
+            $defines = @('/DPOSTUNINSTALL') + $(if ($kind -eq 'nohook') { @('/DNOHOOK') } else { @() })
+            & $makensis /V2 "/DOUTFILE=$work\hooks-post-$kind.exe" @defines src-tauri\windows\hooks-test.nsi | Out-Host
+            if ($LASTEXITCODE) { throw "makensis failed (post-uninstall $kind)" }
+            $slow = Start-StandIn "$inst\skima.exe" @('-n', '4', '127.0.0.1')
+            try {
+              $run = Start-Process "$work\hooks-post-$kind.exe" -ArgumentList '/S', "/D=$inst" -Wait -PassThru
+              Write-Host "post-uninstall $kind -> exit $($run.ExitCode), skima.exe left: $(Test-Path "$inst\skima.exe")"
+              if ($kind -eq 'nohook' -and $run.ExitCode -ne 4) { throw 'without the hook skima.exe should stay: the test proves nothing' }
+              if ($kind -eq 'hook' -and $run.ExitCode -ne 0) { throw "the post-uninstall hook left skima.exe behind (exit $($run.ExitCode))" }
+            } finally {
+              Stop-Process -Id $slow.Id -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 1
+              Remove-Item "$inst\skima.exe" -Force -ErrorAction SilentlyContinue
+            }
+          }
