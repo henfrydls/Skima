@@ -80,7 +80,7 @@ describe('CheckinSettings', () => {
     for (const value of ['1.6.0', 'windows', 'x64', 'store']) {
       expect(screen.getByText(value)).toBeInTheDocument();
     }
-    expect(screen.getByText(new Date().toISOString().slice(0, 10))).toBeInTheDocument();
+    expect(screen.getByText(`${new Date().toISOString().slice(0, 10)} (UTC)`)).toBeInTheDocument();
     expect(screen.queryByTestId('checkin-example-note')).toBeNull();
     expect(screen.getByText(/sends one last message/i)).toBeInTheDocument();
   });

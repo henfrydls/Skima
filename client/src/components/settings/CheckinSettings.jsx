@@ -70,7 +70,8 @@ export default function CheckinSettings() {
     ['System', fields?.os ?? ''],
     ['Architecture', fields?.arch ?? ''],
     ['How it was installed', fields?.source ?? ''],
-    ['Date', today()],
+    // The check-in sends the UTC date, so that is the one shown.
+    ['Date', `${today()} (UTC)`],
   ];
 
   return (

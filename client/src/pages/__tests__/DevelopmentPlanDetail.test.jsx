@@ -40,6 +40,23 @@ describe('DevelopmentPlanDetail progress', () => {
     // Goal three is done: 5 completed + 1 skipped.
     expect(screen.getByText('1/3')).toBeInTheDocument();
   });
+
+  it('counts an all-skipped goal as done and leaves cancelled goals out of the goals total (#197)', async () => {
+    const withMore = {
+      ...plan,
+      goals: [
+        ...plan.goals,
+        { id: 'g4', title: 'All skipped', priority: 'low', actions: [action('k1', 'skipped')] },
+        { id: 'g5', title: 'Cancelled', priority: 'low', status: 'cancelled', actions: [action('z1', 'not_started')] },
+      ],
+    };
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => withMore });
+    render(<DevelopmentPlanDetail />);
+    // Goal three and the all-skipped goal are done, of 4 goals that count; the
+    // cancelled goal's action does not change the action figures.
+    expect(await screen.findByText('2/4')).toBeInTheDocument();
+    expect(screen.getByText('14/25')).toBeInTheDocument();
+  });
 });
 
 // "0 Days left" for an overdue plan, and a countdown on closed ones (#180).

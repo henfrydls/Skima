@@ -691,6 +691,22 @@ describe('Development Plans API', () => {
       expect(res.body.goals).toHaveLength(1);
     });
 
+    it('counts a goal whose actions are all skipped as done, and one with no actions as 0% (#197)', async () => {
+      const plan = await prisma.developmentPlan.create({
+        data: { collaboratorId: collaborator.id, title: 'Skipped Plan' }
+      });
+      const skipped = await prisma.developmentGoal.create({ data: { planId: plan.id, title: 'All skipped' } });
+      await prisma.developmentAction.create({ data: { goalId: skipped.id, title: 'S1', status: 'skipped' } });
+      await prisma.developmentAction.create({ data: { goalId: skipped.id, title: 'S2', status: 'skipped' } });
+      await prisma.developmentGoal.create({ data: { planId: plan.id, title: 'Empty' } });
+
+      const res = await request(app).get(`/api/development-plans/${plan.id}/progress`);
+
+      const byTitle = Object.fromEntries(res.body.goals.map((g) => [g.title, g.progress]));
+      expect(byTitle).toEqual({ 'All skipped': 100, Empty: 0 });
+      expect(res.body.planProgress).toBe(50);
+    });
+
     it('returns 0 progress for plan with no goals', async () => {
       const plan = await prisma.developmentPlan.create({
         data: { collaboratorId: collaborator.id, title: 'Empty Plan' }
