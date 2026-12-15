@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import DevelopmentPlanDetail from '../DevelopmentPlanDetail';
+import { daysUntil } from '../../lib/dateOnly';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ id: 'p1' }),
@@ -38,5 +39,42 @@ describe('DevelopmentPlanDetail progress', () => {
     expect(screen.getByText('14/25')).toBeInTheDocument();
     // Goal three is done: 5 completed + 1 skipped.
     expect(screen.getByText('1/3')).toBeInTheDocument();
+  });
+});
+
+// "0 Days left" for an overdue plan, and a countdown on closed ones (#180).
+describe('DevelopmentPlanDetail countdown', () => {
+  const isoDaysFromToday = (n) => {
+    const d = new Date();
+    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + n)).toISOString();
+  };
+  const show = async (extra) => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...plan, ...extra }) });
+    render(<DevelopmentPlanDetail />);
+    await screen.findByText('56%');
+  };
+
+  it('counts calendar days to a date-only end date', () => {
+    const now = new Date(2026, 11, 15, 23, 30);
+    expect(daysUntil('2026-12-15T00:00:00.000Z', now)).toBe(0);
+    expect(daysUntil('2026-12-20T00:00:00.000Z', now)).toBe(5);
+    expect(daysUntil('2026-12-10T00:00:00.000Z', now)).toBe(-5);
+  });
+
+  it('shows the days left', async () => {
+    await show({ endDate: isoDaysFromToday(3) });
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('Days left')).toBeInTheDocument();
+  });
+
+  it('says how overdue an active plan is', async () => {
+    await show({ endDate: isoDaysFromToday(-4) });
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('Days overdue')).toBeInTheDocument();
+  });
+
+  it.each(['completed', 'cancelled'])('shows no countdown for a %s plan', async (status) => {
+    await show({ status, endDate: isoDaysFromToday(-4) });
+    expect(screen.queryByText(/overdue|left/i)).not.toBeInTheDocument();
   });
 });
