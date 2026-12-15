@@ -49,8 +49,8 @@ export default function CheckinSettings() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await refresh();
       if (open) await loadFields();
-    } catch {
-      toast.error(on ? 'Could not turn off the check-in' : 'Could not turn on the check-in');
+    } catch (err) {
+      if (err?.message !== 'SESSION_EXPIRED') toast.error(on ? 'Could not turn off the check-in' : 'Could not turn on the check-in');
     } finally {
       setBusy(false);
     }

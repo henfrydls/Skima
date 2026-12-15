@@ -19,6 +19,7 @@ export default function SessionExpiredModal() {
       onSuccess={login}
       title="Session expired"
       subtitle="Sign in again to save your changes"
+      layer="z-[200]"
     />
   );
 }

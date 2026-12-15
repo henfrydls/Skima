@@ -897,6 +897,8 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
       }
 
     } catch (err) {
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; the entries stay.
+      if (err.message === 'SESSION_EXPIRED') return;
       console.error('Error saving evaluation:', err);
       toast.error('Error saving evaluation');
     } finally {

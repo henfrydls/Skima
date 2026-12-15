@@ -13,8 +13,9 @@ import { API_BASE } from '../../lib/apiBase';
  * - onClose: () => void - Called when modal closes
  * - onSuccess: (token: string) => void - Called with JWT token on successful login
  * - title, subtitle: optional header text
+ * - layer: z-index class of the overlay
  */
-export default function LoginModal({ isOpen, onClose, onSuccess, title = 'Admin Access', subtitle = 'Enter password to continue' }) {
+export default function LoginModal({ isOpen, onClose, onSuccess, title = 'Admin Access', subtitle = 'Enter password to continue', layer = 'z-[100]' }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -24,6 +25,13 @@ export default function LoginModal({ isOpen, onClose, onSuccess, title = 'Admin 
   const showDevHint = config?.isDemo;
 
   if (!isOpen) return null;
+
+  // Closing forgets what was typed and the last error.
+  const close = () => {
+    setPassword('');
+    setError('');
+    onClose();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -57,7 +65,7 @@ export default function LoginModal({ isOpen, onClose, onSuccess, title = 'Admin 
   };
 
   return createPortal(
-    <div className="modal-overlay z-[100]">
+    <div className={`modal-overlay ${layer}`}>
       <div className="bg-surface rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden animate-scale-in">
         {/* Header */}
         <div className="bg-primary/5 px-6 py-4 flex items-center justify-between border-b border-gray-100">
@@ -73,7 +81,7 @@ export default function LoginModal({ isOpen, onClose, onSuccess, title = 'Admin 
           <button 
             type="button"
             aria-label="Close"
-            onClick={onClose}
+            onClick={close}
             className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X size={18} className="text-gray-400" />

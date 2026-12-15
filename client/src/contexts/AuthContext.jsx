@@ -24,32 +24,44 @@ export function AuthProvider({ children, config }) {
   });
   const [sessionExpired, setSessionExpired] = useState(false);
   // Requests waiting for the admin to sign in again after a 401: { resolve, reject }.
+  // Every way the session changes settles them, so no save is left hanging.
   const waiting = useRef([]);
   // The token requests should use now (state lags one render behind a login).
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const configRef = useRef(config);
+  configRef.current = config;
+
+  const resumeWaiting = (newToken) => {
+    const pending = waiting.current;
+    waiting.current = [];
+    pending.forEach(({ resolve }) => resolve(newToken));
+  };
+  const abandonWaiting = () => {
+    const pending = waiting.current;
+    waiting.current = [];
+    pending.forEach(({ reject }) => reject(new Error('SESSION_EXPIRED')));
+  };
 
   const login = (newToken) => {
     tokenRef.current = newToken;
     setToken(newToken);
     setSessionExpired(false);
     localStorage.setItem('auth_token', newToken);
-    const pending = waiting.current;
-    waiting.current = [];
-    pending.forEach(({ resolve }) => resolve(newToken));
+    resumeWaiting(newToken);
   };
 
   const cancelSignIn = useCallback(() => {
     setSessionExpired(false);
-    const pending = waiting.current;
-    waiting.current = [];
-    pending.forEach(({ reject }) => reject(new Error('SESSION_EXPIRED')));
+    abandonWaiting();
   }, []);
 
   const logout = useCallback(() => {
+    tokenRef.current = null;
     setToken(null);
     setSessionExpired(false);
     localStorage.removeItem('auth_token');
+    abandonWaiting();
   }, []);
 
   // Auto-authenticate when no password is configured
@@ -74,22 +86,53 @@ export function AuthProvider({ children, config }) {
 
   const getHeaders = useCallback(() => headersFor(token), [token]);
 
+  // A new token without asking: an install with no password signs in with an empty
+  // body. Null when that is not possible.
+  const silentToken = async () => {
+    if (configRef.current?.hasPassword !== false) return null;
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      return res.ok && data.token ? data.token : null;
+    } catch {
+      return null;
+    }
+  };
+
   const authFetch = useCallback(async (url, options = {}) => {
     const fullUrl = url.startsWith('/') ? `${API_BASE}${url}` : url;
     const send = (t) => fetch(fullUrl, { ...options, headers: { ...headersFor(t), ...(options.headers || {}) } });
 
-    const response = await send(tokenRef.current);
+    const usedToken = tokenRef.current;
+    const response = await send(usedToken);
     if (response.status !== 401) return response;
 
-    // Ask for the password, then repeat the request once with the new token.
-    setSessionExpired(true);
-    const newToken = await new Promise((resolve, reject) => waiting.current.push({ resolve, reject }));
+    let newToken;
+    if (tokenRef.current && tokenRef.current !== usedToken) {
+      // Signed in again while this request was on its way: just use the new token.
+      newToken = tokenRef.current;
+    } else {
+      newToken = await silentToken();
+      if (newToken) {
+        login(newToken);
+      } else {
+        // Ask for the password; login, cancel, logout or another tab settles this.
+        setSessionExpired(true);
+        newToken = await new Promise((resolve, reject) => waiting.current.push({ resolve, reject }));
+      }
+    }
+
     const retried = await send(newToken);
     if (retried.status === 401) {
       setSessionExpired(true);
       throw new Error('SESSION_EXPIRED');
     }
     return retried;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Verify token on mount only (not on every token change)
@@ -99,11 +142,13 @@ export function AuthProvider({ children, config }) {
       fetch(`${API_BASE}/api/auth/verify`, {
         headers: { 'Authorization': `Bearer ${initialToken}` }
       })
-        .then(res => res.json())
-        .then(data => {
-          if (!data.authenticated) {
-            logout();
-          }
+        // Only an answer about the token ends the session: a 5xx, with or without
+        // JSON, says nothing about it.
+        .then(async (res) => {
+          if (res.status === 401 || res.status === 403) return logout();
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data.authenticated === false) logout();
         })
         // No answer (the local server is still starting, or offline) says nothing
         // about the token: keep the session (#179).
@@ -117,10 +162,12 @@ export function AuthProvider({ children, config }) {
   useEffect(() => {
     const handleStorageChange = (e) => {
       if (e.key === 'auth_token') {
+        tokenRef.current = e.newValue;
         setToken(e.newValue);
-        if (!e.newValue) {
-          setSessionExpired(false); // Another tab logged out
-        }
+        setSessionExpired(false);
+        // Signed in in another tab: carry on. Signed out there: give up.
+        if (e.newValue) resumeWaiting(e.newValue);
+        else abandonWaiting();
       }
     };
     

@@ -98,6 +98,8 @@ export default function SetupView({ onSetupComplete }) {
       await refetchConfig();
       navigate('/');
     } catch (err) {
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; the form stays as it is.
+      if (err.message === 'SESSION_EXPIRED') return;
       console.error('Setup error:', err);
       setError(err.message || 'Error saving configuration.');
       toast.error('Error saving configuration.');

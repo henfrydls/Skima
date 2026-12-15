@@ -199,7 +199,7 @@ function EditRoleModal({ isOpen, onClose, onRename, currentName, existingRoles, 
       onRename(currentName, newName.trim());
       onClose();
     } catch (err) {
-      setError(err.message);
+      if (err?.message !== 'SESSION_EXPIRED') setError(err.message);
     } finally {
       setIsLoading(false);
     }
@@ -518,7 +518,7 @@ export default function RoleProfilesTab({ isActive = true, onDirtyChange, onData
       invalidatePreload();
     } catch (err) {
       console.error('Error persisting new role:', err);
-      toast.error('Error creating role');
+      if (err?.message !== 'SESSION_EXPIRED') toast.error('Error creating role');
       return;
     }
 
@@ -673,7 +673,7 @@ export default function RoleProfilesTab({ isActive = true, onDirtyChange, onData
 
     } catch (err) {
       console.error('Error saving profile:', err);
-      toast.error('Error saving profile');
+      if (err?.message !== 'SESSION_EXPIRED') toast.error('Error saving profile');
     } finally {
       setIsSaving(false);
     }

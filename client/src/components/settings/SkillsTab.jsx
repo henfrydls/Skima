@@ -341,11 +341,6 @@ export default function SkillsTab({ isActive = false }) {
           })
         });
         
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
-        
         if (!res.ok) throw new Error('Error creating skill');
         
         const newSkill = await res.json();
@@ -354,7 +349,7 @@ export default function SkillsTab({ isActive = false }) {
         setIsModalOpen(false);
         toast.success('Skill created successfully');
       } catch (err) {
-        toast.error('Error creating skill');
+        if (err?.message !== 'SESSION_EXPIRED') toast.error('Error creating skill');
       } finally {
         setIsSaving(false);
       }
@@ -373,11 +368,6 @@ export default function SkillsTab({ isActive = false }) {
           body: JSON.stringify(data)
         });
         
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
-        
         if (!res.ok) throw new Error('Error updating skill');
         
         const updated = await res.json();
@@ -387,7 +377,7 @@ export default function SkillsTab({ isActive = false }) {
         setEditingSkill(null);
         toast.success('Skill updated successfully');
       } catch (err) {
-        toast.error('Error updating skill');
+        if (err?.message !== 'SESSION_EXPIRED') toast.error('Error updating skill');
       } finally {
         setIsSaving(false);
       }
@@ -412,7 +402,7 @@ export default function SkillsTab({ isActive = false }) {
         }
         invalidatePreload();
       } catch (err) {
-        toast.error('Error syncing deletion');
+        if (err?.message !== 'SESSION_EXPIRED') toast.error('Error syncing deletion');
         // force fetch to reset
         fetchData();
       }

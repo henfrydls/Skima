@@ -499,11 +499,6 @@ export default function CategoriesTab() {
           body: JSON.stringify(data)
         });
         
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
-        
         if (!res.ok) throw new Error('Error creating category');
         
         const newCategory = await res.json();
@@ -512,8 +507,9 @@ export default function CategoriesTab() {
         setCategories([...categories, newCategory]);
         invalidatePreload();
         setShowModal(false);
-      } catch (_err) {
-        setError('Error creating category');
+      } catch (err) {
+        // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing failed.
+        if (err.message !== 'SESSION_EXPIRED') setError('Error creating category');
       } finally {
         setIsSaving(false);
       }
@@ -532,11 +528,6 @@ export default function CategoriesTab() {
           body: JSON.stringify(data)
         });
         
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
-        
         if (!res.ok) throw new Error('Error updating category');
         
         const updated = await res.json();
@@ -544,8 +535,9 @@ export default function CategoriesTab() {
         invalidatePreload();
         setShowModal(false);
         setEditingCategory(null);
-      } catch (_err) {
-        setError('Error updating category');
+      } catch (err) {
+        // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing failed.
+        if (err.message !== 'SESSION_EXPIRED') setError('Error updating category');
       } finally {
         setIsSaving(false);
       }
@@ -614,8 +606,8 @@ export default function CategoriesTab() {
               throw new Error('Failed');
             }
             invalidatePreload();
-         } catch {
-            toast.error('Error syncing archive');
+         } catch (err) {
+            if (err?.message !== 'SESSION_EXPIRED') toast.error('Error syncing archive');
             setCategories(prevCategories);
             setSkills(prevSkills);
          }
@@ -637,11 +629,6 @@ export default function CategoriesTab() {
           method: 'PUT',
         });
         
-        if (res.status === 401) {
-          setShowLoginModal(true);
-          return;
-        }
-        
         if (!res.ok) throw new Error('Error restoring category');
         
         // Update local state: mark category as active
@@ -654,8 +641,9 @@ export default function CategoriesTab() {
           s.categoriaId === category.id ? { ...s, isActive: true } : s
         ));
         invalidatePreload();
-      } catch (_err) {
-        setError('Error restoring category');
+      } catch (err) {
+        // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing failed.
+        if (err.message !== 'SESSION_EXPIRED') setError('Error restoring category');
       }
     });
   };

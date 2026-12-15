@@ -485,6 +485,8 @@ describe('AuthContext', () => {
 
       // Mock failed verification
       fetchMock.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
         json: async () => ({ authenticated: false }),
       });
 
@@ -744,6 +746,7 @@ describe('AuthContext', () => {
           <button onClick={() => auth.authFetch('/api/save', { method: 'POST', body: '{}' }).then((r) => onResult(r.status), (e) => onResult(e.message))}>Save</button>
           <button onClick={() => auth.login('fresh-token')}>SignIn</button>
           <button onClick={() => auth.cancelSignIn()}>Cancel</button>
+          <button onClick={() => auth.logout()}>SignOut</button>
         </div>
       );
     }
@@ -784,6 +787,109 @@ describe('AuthContext', () => {
 
       await waitFor(() => expect(onResult).toHaveBeenCalledWith('SESSION_EXPIRED'));
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('one sign-in resumes every request refused meanwhile', async () => {
+      fetchMock.mockImplementation(async (_url, opts) => (
+        opts.headers.Authorization === 'Bearer fresh-token' ? { status: 200 } : { status: 401 }
+      ));
+      const onResult = vi.fn();
+      render(<AuthProvider><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+      fireEvent.click(screen.getByText('Save'));
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      expect(onResult).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByText('SignIn'));
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledTimes(3));
+      expect(onResult.mock.calls.every(([r]) => r === 200)).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(6);
+    });
+
+    it('signing out while a request waits ends it instead of leaving it hanging', async () => {
+      fetchMock.mockResolvedValueOnce({ status: 401 });
+      const onResult = vi.fn();
+      render(<AuthProvider><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(screen.getByTestId('expired')).toHaveTextContent('true'));
+      fireEvent.click(screen.getByText('SignOut'));
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith('SESSION_EXPIRED'));
+      expect(screen.getByTestId('expired')).toHaveTextContent('false');
+    });
+
+    it('another tab signing out ends a waiting request', async () => {
+      fetchMock.mockResolvedValueOnce({ status: 401 });
+      const onResult = vi.fn();
+      render(<AuthProvider><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(screen.getByTestId('expired')).toHaveTextContent('true'));
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'auth_token', newValue: null })); });
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith('SESSION_EXPIRED'));
+    });
+
+    it('another tab signing in resumes a waiting request with its token', async () => {
+      fetchMock
+        .mockResolvedValueOnce({ status: 401 })
+        .mockResolvedValueOnce({ status: 200 });
+      const onResult = vi.fn();
+      render(<AuthProvider><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(screen.getByTestId('expired')).toHaveTextContent('true'));
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'auth_token', newValue: 'tab-token' })); });
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith(200));
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/save', expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer tab-token' }),
+      }));
+    });
+
+    it('an install with no password gets a new token without asking', async () => {
+      localStorageMock.getItem.mockReturnValue('old-token');
+      fetchMock.mockImplementation(async (url, opts) => {
+        if (url === '/api/auth/verify') return { status: 200, ok: true, json: async () => ({ authenticated: true }) };
+        if (url === '/api/auth/login') return { ok: true, json: async () => ({ token: 'open-token' }) };
+        return opts.headers.Authorization === 'Bearer open-token' ? { status: 200 } : { status: 401 };
+      });
+      const onResult = vi.fn();
+      render(<AuthProvider config={{ hasPassword: false }}><Saver onResult={onResult} /></AuthProvider>);
+
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith(200));
+      expect(screen.getByTestId('expired')).toHaveTextContent('false');
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ body: '{}' }));
+      expect(localStorageMock.setItem).toHaveBeenCalledWith('auth_token', 'open-token');
+    });
+  });
+
+  describe('token check at start-up', () => {
+    it('keeps the session when the server answers 5xx without JSON', async () => {
+      localStorageMock.getItem.mockReturnValue('kept-token');
+      fetchMock.mockResolvedValueOnce({ status: 502, ok: false, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+
+      render(<AuthProvider><TestConsumer /></AuthProvider>);
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/verify', expect.any(Object)));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.getByTestId('isAuthenticated')).toHaveTextContent('true');
+      expect(localStorageMock.removeItem).not.toHaveBeenCalled();
+    });
+
+    it('signs out when the server says the token is not valid', async () => {
+      localStorageMock.getItem.mockReturnValue('stale-token');
+      fetchMock.mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ authenticated: false }) });
+
+      render(<AuthProvider><TestConsumer /></AuthProvider>);
+
+      await waitFor(() => expect(screen.getByTestId('isAuthenticated')).toHaveTextContent('false'));
     });
   });
 });
