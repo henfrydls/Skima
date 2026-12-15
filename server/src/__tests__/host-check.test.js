@@ -7,7 +7,7 @@ import { allowedHosts, hostName } from '../middleware/hostCheck.js';
 // only the host names Skima is really reached by are accepted.
 
 function withEnv(env, fn) {
-  const keys = ['DOCKER', 'SKIMA_HOST', 'ALLOWED_ORIGINS', 'ALLOWED_HOSTS'];
+  const keys = ['DOCKER', 'SKIMA_HOST', 'ALLOWED_ORIGINS', 'ALLOWED_HOSTS', 'DEMO_MODE'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   keys.forEach((k) => delete process.env[k]);
   Object.assign(process.env, env);
@@ -52,9 +52,23 @@ describe('host check', () => {
   });
 
   describe('in Docker', () => {
-    it('accepts any host when no host is configured (the online demo)', async () => {
-      const res = await withEnv({ DOCKER: 'true' }, () => get('demo.example'));
+    it('accepts any host on the online demo (DEMO_MODE) when no host is configured', async () => {
+      const res = await withEnv({ DOCKER: 'true', DEMO_MODE: 'true' }, () => get('demo.example'));
       expect(res.status).toBe(200);
+    });
+
+    // A rebinding page reaches the server under its own DNS name, never an address.
+    it.each(['192.168.1.20:3000', '10.0.0.5', '[fd00::5]:3000', 'localhost:3000'])(
+      'accepts %s with no host configured',
+      async (host) => {
+        expect((await withEnv({ DOCKER: 'true' }, () => get(host))).status).toBe(200);
+      },
+    );
+
+    it('refuses an unconfigured DNS name, and says how to allow it', async () => {
+      const res = await withEnv({ DOCKER: 'true' }, () => get('rebind.example:3000'));
+      expect(res.status).toBe(421);
+      expect(res.body.message).toMatch(/ALLOWED_HOSTS/);
     });
 
     it('accepts only the hosts of ALLOWED_ORIGINS and ALLOWED_HOSTS when set', async () => {
@@ -75,7 +89,8 @@ describe('host check', () => {
   });
 
   it('follows SKIMA_HOST: listening beyond loopback works like Docker', () => {
-    expect(withEnv({ SKIMA_HOST: '0.0.0.0' }, () => allowedHosts())).toBeNull();
+    expect(withEnv({ SKIMA_HOST: '0.0.0.0', DEMO_MODE: 'true' }, () => allowedHosts())).toBeNull();
+    expect(withEnv({ SKIMA_HOST: '0.0.0.0' }, () => allowedHosts())).toEqual(['localhost', '127.0.0.1', '[::1]']);
     expect(withEnv({ SKIMA_HOST: '::1' }, () => allowedHosts())).toContain('[::1]');
   });
 });

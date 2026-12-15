@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { resolve, dirname, join } from 'path';
+import { resolve, dirname, join, isAbsolute } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { createPrismaAdapter } from './dbAdapter.js';
 
@@ -41,14 +41,27 @@ export const prisma = new PrismaClient({
 });
 
 /**
+ * The folder that holds the database, where the files that belong with it live (the
+ * JWT secret, pre-restore snapshots). The desktop passes --db-path; Docker sets an
+ * absolute DATABASE_URL on its volume (/app/data), so those files survive a new
+ * container. Development (a relative DATABASE_URL) keeps server/prisma.
+ */
+export function dataDirectory() {
+  if (customDbPath) return dirname(customDbPath);
+  const url = process.env.DATABASE_URL || '';
+  const file = url.startsWith('file:') ? url.slice(5) : '';
+  if (file && isAbsolute(file)) return dirname(file);
+  return resolve(process.cwd(), 'prisma');
+}
+
+/**
  * Directory for pre-restore safety snapshots. Lives next to the database so it
  * shares the same app-data location as the data it protects. Overridable via
  * BACKUP_SNAPSHOT_DIR (used by tests).
  */
 export function getBackupSnapshotDir() {
   if (process.env.BACKUP_SNAPSHOT_DIR) return process.env.BACKUP_SNAPSHOT_DIR;
-  const base = customDbPath ? dirname(customDbPath) : resolve(process.cwd(), 'prisma');
-  return join(base, 'pre-restore-snapshots');
+  return join(dataDirectory(), 'pre-restore-snapshots');
 }
 
 /**
