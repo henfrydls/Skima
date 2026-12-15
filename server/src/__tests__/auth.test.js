@@ -3,7 +3,8 @@ import request from './helpers/request.js';
 import jwt from 'jsonwebtoken';
 import { createApp } from '../index.js';
 import { prisma } from '../db.js';
-import { JWT_SECRET, generateToken } from '../middleware/auth.js';
+import { JWT_SECRET } from '../middleware/auth.js';
+import { adminToken } from './helpers/token.js';
 import { resetRateLimiter } from '../routes/auth.js';
 
 describe('Auth Routes', () => {
@@ -104,7 +105,7 @@ describe('Auth Routes', () => {
   // ============================================
   describe('GET /api/auth/verify', () => {
     it('should return authenticated true with valid token', async () => {
-      const token = generateToken({ role: 'admin', loginTime: new Date().toISOString() });
+      const token = await adminToken();
 
       const res = await request(app)
         .get('/api/auth/verify')
@@ -144,7 +145,7 @@ describe('Auth Routes', () => {
 
     it('should return authenticated false with expired token', async () => {
       // Generate a token that expires immediately
-      const token = generateToken({ role: 'admin' }, '0s');
+      const token = await adminToken('0s');
 
       // Wait a tick so the token expires
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -182,7 +183,7 @@ describe('Auth Routes', () => {
     });
 
     it('should allow access to protected route with valid token', async () => {
-      const token = generateToken({ role: 'admin' });
+      const token = await adminToken();
 
       const res = await request(app)
         .post('/api/categories')
@@ -194,7 +195,7 @@ describe('Auth Routes', () => {
     });
 
     it('should return 401 with TOKEN_EXPIRED code for expired token', async () => {
-      const token = generateToken({ role: 'admin' }, '0s');
+      const token = await adminToken('0s');
 
       // Wait for token to expire
       await new Promise(resolve => setTimeout(resolve, 50));
