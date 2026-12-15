@@ -16,6 +16,7 @@ import { demoModeMiddleware } from './middleware/demo.js';
 import { errorHandler, isImportPath } from './middleware/errors.js';
 import { requireApiHeader, DESKTOP_ORIGINS } from './middleware/apiHeader.js';
 import { hostCheck, hostNotice } from './middleware/hostCheck.js';
+import { oneLine } from './oneLine.js';
 import { listen, listenHost } from './listenHost.js';
 
 // Re-export prisma for any routes that still import from index
@@ -1776,7 +1777,9 @@ if (isDirectRun) {
       if (notice) console.log(notice);
     });
   }).catch(err => {
-    console.error('[Skima Server] Failed to initialize database:', err);
+    // One line with the prefix: the desktop app shows the last such line as the reason.
+    console.error(`[Skima Server] Failed to start: ${oneLine(err.message)}`);
+    if (err.cause?.stack) console.error(err.cause.stack);
     process.exit(1);
   });
 }

@@ -15,32 +15,36 @@ export function ConfigProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Fetch config with retry for sidecar startup delay
-  const fetchConfig = useCallback(async (retries = 0) => {
+  // Fetch config, retrying while the desktop app's local server starts. Each retry is
+  // awaited, so loading lasts until there is an answer (#174). Without one, config is
+  // left as it was (null on first load) and error is set: the app shows why it cannot
+  // start instead of the Setup wizard, which an unanswered request does not mean.
+  const fetchConfig = useCallback(async () => {
     const maxRetries = API_BASE ? 10 : 0; // Only retry in Tauri mode (sidecar may be starting)
-    try {
-      const response = await fetch(`${API_BASE}/api/config`);
-      const data = await response.json();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await fetch(`${API_BASE}/api/config`);
+        const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch config');
-      }
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to fetch config');
+        }
 
-      setConfig(data);
-      setError(null);
-    } catch (err) {
-      // If server not ready yet, retry with delay (Tauri sidecar startup)
-      if (retries < maxRetries) {
-        console.log(`[Config] Server not ready, retrying (${retries + 1}/${maxRetries})...`);
-        await new Promise(r => setTimeout(r, 1000));
-        return fetchConfig(retries + 1);
+        setConfig(data);
+        setError(null);
+        setIsLoading(false);
+        return;
+      } catch (err) {
+        if (attempt < maxRetries) {
+          console.log(`[Config] Server not ready, retrying (${attempt + 1}/${maxRetries})...`);
+          await new Promise(r => setTimeout(r, 1000));
+          continue;
+        }
+        console.error('Error fetching config:', err);
+        setError(err.message);
+        setIsLoading(false);
+        return;
       }
-      console.error('Error fetching config:', err);
-      setError(err.message);
-      // Set default empty config on error
-      setConfig({ isSetup: false, companyName: null, adminName: null });
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 

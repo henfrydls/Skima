@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider, Navigate, useLocation } from 'reac
 import { Layout } from './components/layout';
 import { AuthProvider } from './contexts/AuthContext';
 import { ConfigProvider, useConfig } from './contexts/ConfigContext';
+import StartupError from './components/common/StartupError';
 import { UpdateProvider } from './contexts/UpdateContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import SessionExpiredModal from './components/common/SessionExpiredModal';
@@ -159,12 +160,22 @@ function AuthWithConfig({ children }) {
   return <AuthProvider config={config}>{children}</AuthProvider>;
 }
 
+// No configuration and an error: the server never answered. Say so, with Retry,
+// instead of routing to Setup as if the install were new.
+function StartupGate({ children }) {
+  const { isLoading, config, error } = useConfig();
+  if (!isLoading && !config && error) return <StartupError />;
+  return children;
+}
+
 function App() {
   return (
     <ConfigProvider>
       <AuthWithConfig>
         <UpdateProvider>
-          <RouterProvider router={router} />
+          <StartupGate>
+            <RouterProvider router={router} />
+          </StartupGate>
           <SessionExpiredModal />
           <Toaster position="bottom-right" toastOptions={{ duration: 4000 }} />
         </UpdateProvider>
