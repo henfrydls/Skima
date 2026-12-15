@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from './helpers/request.js';
 import { createApp } from '../index.js';
-import { allowedHosts, hostName } from '../middleware/hostCheck.js';
+import { allowedHosts, hostName, hostNotice } from '../middleware/hostCheck.js';
 
 // A page that points a name of its own at the local server must not reach the API:
 // only the host names Skima is really reached by are accepted.
@@ -92,5 +92,18 @@ describe('host check', () => {
     expect(withEnv({ SKIMA_HOST: '0.0.0.0', DEMO_MODE: 'true' }, () => allowedHosts())).toBeNull();
     expect(withEnv({ SKIMA_HOST: '0.0.0.0' }, () => allowedHosts())).toEqual(['localhost', '127.0.0.1', '[::1]']);
     expect(withEnv({ SKIMA_HOST: '::1' }, () => allowedHosts())).toContain('[::1]');
+  });
+});
+
+describe('start-up notice about names', () => {
+  it('says how to allow names when reachable from outside with none set', () => {
+    expect(withEnv({ DOCKER: 'true' }, () => hostNotice())).toMatch(/ALLOWED_HOSTS/);
+  });
+
+  it('says nothing on the desktop, with names configured, or in the demo', () => {
+    expect(withEnv({}, () => hostNotice())).toBeNull();
+    expect(withEnv({ DOCKER: 'true', ALLOWED_HOSTS: 'skima.lan' }, () => hostNotice())).toBeNull();
+    expect(withEnv({ DOCKER: 'true', ALLOWED_ORIGINS: 'https://skills.example' }, () => hostNotice())).toBeNull();
+    expect(withEnv({ DOCKER: 'true', DEMO_MODE: 'true' }, () => hostNotice())).toBeNull();
   });
 });

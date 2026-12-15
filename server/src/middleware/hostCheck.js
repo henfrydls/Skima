@@ -70,3 +70,17 @@ export function hostCheck(env = process.env) {
     });
   };
 }
+
+/**
+ * A start-up line for a server reachable from outside that refuses names: whoever
+ * puts it behind a proxy or a tunnel and gets 421 looks at the log first.
+ * Null when there is nothing to say.
+ */
+export function hostNotice(env = process.env) {
+  const host = listenHost(env)?.toLowerCase();
+  if (LOOPBACK_LISTEN.includes(host)) return null;
+  if (list(env.ALLOWED_HOSTS).length || list(env.ALLOWED_ORIGINS).length) return null;
+  if (env.DEMO_MODE === 'true') return null;
+  return '[Skima Server] Accepting localhost and IP addresses only. To reach Skima by a name '
+    + '(a domain, a reverse proxy or a tunnel), set ALLOWED_HOSTS, for example ALLOWED_HOSTS=skima.example.com';
+}

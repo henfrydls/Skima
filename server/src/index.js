@@ -13,7 +13,7 @@ import developmentRoutes from './routes/development.js';
 import { authMiddleware, hasValidToken } from './middleware/auth.js';
 import { demoModeMiddleware } from './middleware/demo.js';
 import { requireApiHeader, DESKTOP_ORIGINS } from './middleware/apiHeader.js';
-import { hostCheck } from './middleware/hostCheck.js';
+import { hostCheck, hostNotice } from './middleware/hostCheck.js';
 import { listen, listenHost } from './listenHost.js';
 
 // Re-export prisma for any routes that still import from index
@@ -1698,6 +1698,8 @@ if (isDirectRun) {
     const host = listenHost();
     listen(app, PORT, host, () => {
       console.log(`[Skima Server] API running on http://${host ?? 'localhost'}:${PORT}`);
+      const notice = hostNotice();
+      if (notice) console.log(notice);
     });
   }).catch(err => {
     console.error('[Skima Server] Failed to initialize database:', err);

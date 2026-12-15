@@ -89,6 +89,8 @@ jobs:
           done
           CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example' http://localhost:13001/api/config)
           [ "$CODE" = "421" ] || { echo "::error::Host rebind.example returned $CODE, not 421"; exit 1; }
+          docker logs skima-smoke 2>&1 | grep -q "set ALLOWED_HOSTS" \
+            || { echo "::error::no start-up line about ALLOWED_HOSTS"; exit 1; }
           # The JWT secret lives on the data volume, not in the container layer.
           docker exec skima-smoke test -s /app/data/.jwt-secret \
             || { echo "::error::no JWT secret in /app/data"; exit 1; }
