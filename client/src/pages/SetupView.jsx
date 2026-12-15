@@ -22,7 +22,7 @@ import ConfirmModal from '../components/common/ConfirmModal';
 export default function SetupView({ onSetupComplete }) {
   const navigate = useNavigate();
   const { isDemo, refetchConfig } = useConfig();
-  const { logout, getHeaders } = useAuth();
+  const { login, logout, getHeaders } = useAuth();
   const [formData, setFormData] = useState({
     companyName: '',
     adminName: '',
@@ -88,8 +88,9 @@ export default function SetupView({ onSetupComplete }) {
         throw new Error(data.error || 'Failed to setup');
       }
 
-      // Clear previous auth state and demo banner
-      logout();
+      // Replace the previous (demo) session with the new admin's
+      if (data.token) login(data.token);
+      else logout();
       try { sessionStorage.removeItem('demoBannerDismissed'); } catch { /* ignore */ }
 
       toast.success('Configuration saved!');

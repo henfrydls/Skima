@@ -119,4 +119,21 @@ describe('sessions end when the admin password changes', () => {
 
     expect((await write(app, token)).status).toBe(200);
   });
+
+  it('setup over the demo returns a token that works for the new password', async () => {
+    await prisma.collaborator.deleteMany();
+    await configWith('demo-password');
+    await prisma.systemConfig.update({ where: { id: 1 }, data: { isSetup: false } });
+    const demoToken = await login(app, 'demo-password');
+
+    const setup = await request(app)
+      .post('/api/setup')
+      .set('Authorization', `Bearer ${demoToken}`)
+      .send({ companyName: 'Acme', adminName: 'Owner', adminPassword: 'real-password' });
+    expect(setup.status).toBe(200);
+
+    expect((await write(app, demoToken)).status).toBe(401);
+    expect(typeof setup.body.token).toBe('string');
+    expect((await write(app, setup.body.token)).status).toBe(200);
+  });
 });

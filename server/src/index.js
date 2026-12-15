@@ -246,7 +246,10 @@ export function createApp() {
         isDemo: false,
         companyName: config.companyName,
         adminName: config.adminName,
-        hasPassword: !!config.adminPassword
+        hasPassword: !!config.adminPassword,
+        // Setup replaces the password, which ends any demo session: sign the new admin
+        // in right away instead of asking for the password they just chose.
+        token: issueToken(config.adminPassword),
       });
     } catch (error) {
       console.error('Error setting up system:', error);
