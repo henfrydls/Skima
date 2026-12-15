@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import bcrypt from 'bcryptjs';
 import request from './helpers/request.js';
 import { createApp, prisma } from '../index.js';
-import { generateToken } from '../middleware/auth.js';
+import { adminToken } from './helpers/token.js';
 import { resetRateLimiter } from '../routes/auth.js';
 import { resetSeedRateLimiter } from '../routes/demo.js';
 
@@ -28,7 +28,7 @@ async function storedPasswordIs(password) {
   return bcrypt.compare(password, config.adminPassword);
 }
 
-const bearer = () => `Bearer ${generateToken({ role: 'admin' })}`;
+const bearer = async () => `Bearer ${await adminToken()}`;
 
 describe('auth guards', () => {
   let app;
@@ -59,7 +59,7 @@ describe('auth guards', () => {
     it('lets the admin seed, and keeps the existing password', async () => {
       await setUpWithPassword();
 
-      const res = await request(app).post('/api/seed-demo').set('Authorization', bearer());
+      const res = await request(app).post('/api/seed-demo').set('Authorization', await bearer());
 
       expect(res.status).toBe(200);
       expect(await storedPasswordIs(PASSWORD)).toBe(true);
@@ -127,7 +127,7 @@ describe('auth guards', () => {
       await setUpWithPassword();
       await prisma.collaborator.create({ data: { nombre: 'Demo', rol: 'Dev', esDemo: true } });
 
-      const res = await request(app).post('/api/setup').set('Authorization', bearer()).send(body);
+      const res = await request(app).post('/api/setup').set('Authorization', await bearer()).send(body);
 
       expect(res.status).toBe(200);
       expect(await prisma.collaborator.count()).toBe(0);
@@ -214,7 +214,7 @@ describe('auth guards', () => {
 
       const res = await request(app)
         .put('/api/config')
-        .set('Authorization', bearer())
+        .set('Authorization', await bearer())
         .send({ adminPassword: 'other', currentPassword: 'wrong' });
 
       expect(res.status).toBe(403);
@@ -222,9 +222,10 @@ describe('auth guards', () => {
 
     it('PUT /api/config shares the login limit for current-password checks', async () => {
       await setUpWithPassword();
+      const auth = await bearer();
       const attempt = () => request(app)
         .put('/api/config')
-        .set('Authorization', bearer())
+        .set('Authorization', auth)
         .send({ adminPassword: 'other', currentPassword: 'wrong' });
 
       for (let i = 0; i < 10; i++) expect((await attempt()).status).toBe(403);

@@ -87,7 +87,7 @@ describe('LoginModal', () => {
       />
     );
 
-    const closeButton = screen.getByRole('button', { name: '' }); // X button has no text
+    const closeButton = screen.getByRole('button', { name: 'Close' });
     expect(closeButton).toBeInTheDocument();
   });
 

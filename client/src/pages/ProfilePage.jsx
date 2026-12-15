@@ -18,7 +18,7 @@ import { invalidatePreload } from '../lib/dataPreload';
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { companyName, adminName, isDemo, refetchConfig } = useConfig();
-  const { logout, authFetch } = useAuth();
+  const { login, logout, authFetch } = useAuth();
   
   const [formData, setFormData] = useState({
     companyName: companyName || '',
@@ -75,6 +75,10 @@ export default function ProfilePage() {
       if (!response.ok) {
         throw new Error(data.error || 'Error updating config');
       }
+
+      // A password change ends every earlier session; the server hands back a new
+      // token for this one.
+      if (data.token) login(data.token);
 
       toast.success('Profile updated successfully');
       

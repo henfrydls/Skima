@@ -1,4 +1,5 @@
 import express from 'express';
+import { readProfileSkills } from '../profileSkills.js';
 import { prisma } from '../db.js';
 import { authMiddleware } from '../middleware/auth.js';
 
@@ -473,9 +474,7 @@ router.get('/collaborators/:id/suggested-goals', async (req, res) => {
       return res.json([]); // No profile = no suggestions
     }
 
-    const roleSkills = typeof roleProfile.skills === 'string'
-      ? JSON.parse(roleProfile.skills)
-      : roleProfile.skills;
+    const roleSkills = readProfileSkills(roleProfile.skills);
 
     // Get collaborator's latest assessments (most recent per skill)
     const assessments = await prisma.assessment.findMany({

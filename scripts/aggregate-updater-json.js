@@ -144,6 +144,45 @@ function summarizePlatforms(manifest, expectedPlatforms = EXPECTED_PLATFORMS) {
 }
 
 const MAX_NOTE_LINES = 10;
+// The dialog in 1.5.x shows notes as plain text, in a small box (#147).
+const MAX_NOTE_CHARS = 600;
+
+/**
+ * Pure helper: Markdown to the plain text the update dialog shows. Emphasis, code
+ * marks, heading marks and link syntax go; list items become "•" lines.
+ */
+function plainText(markdown) {
+  return markdown
+    .split('\n')
+    .map((line) => line
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`+([^`]*)`+/g, '$1')
+      .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
+      .replace(/^\s*#{1,6}\s+/, '')
+      .replace(/^\s*[*+-]\s+/, '• ')
+      .replace(/^\s*\d+[.)]\s+/, '• ')
+      .trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** Cut at a line break so the notes fit the dialog, saying that there is more. */
+function capNotes(text, releaseUrl) {
+  if (text.length <= MAX_NOTE_CHARS) return text;
+  const lines = text.split('\n');
+  const kept = [];
+  let size = 0;
+  for (const line of lines) {
+    if (size + line.length + 1 > MAX_NOTE_CHARS) break;
+    kept.push(line);
+    size += line.length + 1;
+  }
+  if (kept.length === 0) kept.push(`${text.slice(0, MAX_NOTE_CHARS - 1).trimEnd()}…`);
+  return `${kept.join('\n').trimEnd()}\n…`;
+}
 const USER_FACING = /^(feat|fix|perf)(\([^)]*\))?!?:\s*/i;
 
 /**
@@ -154,13 +193,17 @@ const USER_FACING = /^(feat|fix|perf)(\([^)]*\))?!?:\s*/i;
  * section wins when present. Otherwise the generated list is reduced to what a user
  * notices (feat, fix, perf), without the conventional prefix, author or PR link, and
  * capped so it fits the dialog. With nothing left, it points to the full notes.
+ * Either way the result is plain text: copies on 1.5.x show the field as it is.
  */
 function notesFromReleaseBody(body, releaseUrl) {
   const text = typeof body === 'string' ? body.replace(/\r\n/g, '\n') : '';
   const fallback = releaseUrl ? `See what's new: ${releaseUrl}` : '';
 
   const highlights = text.match(/^##\s*Highlights\s*\n([\s\S]*?)(?=^##\s|\n\*\*Full Changelog\*\*|$(?![\s\S]))/im);
-  if (highlights && highlights[1].trim()) return highlights[1].trim();
+  if (highlights && highlights[1].trim()) {
+    const notes = capNotes(plainText(highlights[1]), releaseUrl);
+    return releaseUrl ? `${notes}\n\nFull release notes: ${releaseUrl}` : notes;
+  }
 
   const items = text
     .split('\n')
@@ -168,7 +211,7 @@ function notesFromReleaseBody(body, releaseUrl) {
     .filter(Boolean)
     .map((m) => m[1].replace(/\s+by @[\w-]+ in https?:\/\/\S+\s*$/, '').trim())
     .filter((line) => USER_FACING.test(line))
-    .map((line) => line.replace(USER_FACING, ''))
+    .map((line) => plainText(line.replace(USER_FACING, '')))
     .map((line) => line.charAt(0).toUpperCase() + line.slice(1));
 
   if (items.length === 0) return fallback;
@@ -178,7 +221,7 @@ function notesFromReleaseBody(body, releaseUrl) {
   return shown.join('\n');
 }
 
-module.exports = { summarizePlatforms, notesFromReleaseBody, EXPECTED_PLATFORMS };
+module.exports = { summarizePlatforms, notesFromReleaseBody, plainText, EXPECTED_PLATFORMS };
 
 async function main() {
   console.log(`Aggregating latest.json for ${TAG_NAME}${DRY_RUN ? ' (dry-run)' : ''}...`);

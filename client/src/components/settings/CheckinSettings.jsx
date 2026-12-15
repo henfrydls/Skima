@@ -19,7 +19,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 export default function CheckinSettings() {
   const { isOnlineDemo } = useConfig();
-  const { getHeaders } = useAuth();
+  const { authFetch } = useAuth();
   const { status, sends, refresh } = useCheckinStatus();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -32,7 +32,7 @@ export default function CheckinSettings() {
 
   const loadFields = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/checkin-fields`, { headers: getHeaders() });
+      const res = await authFetch(`${API_BASE}/api/checkin-fields`);
       const body = await res.json();
       setFields(body.available ? body.fields : null);
     } catch {
@@ -43,15 +43,14 @@ export default function CheckinSettings() {
   const toggle = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/${on ? 'checkin-off' : 'checkin-on'}`, {
+      const res = await authFetch(`${API_BASE}/api/${on ? 'checkin-off' : 'checkin-on'}`, {
         method: 'POST',
-        headers: getHeaders(),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await refresh();
       if (open) await loadFields();
-    } catch {
-      toast.error(on ? 'Could not turn off the check-in' : 'Could not turn on the check-in');
+    } catch (err) {
+      if (err?.message !== 'SESSION_EXPIRED') toast.error(on ? 'Could not turn off the check-in' : 'Could not turn on the check-in');
     } finally {
       setBusy(false);
     }

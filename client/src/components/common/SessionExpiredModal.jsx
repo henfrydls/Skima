@@ -1,53 +1,25 @@
-import { createPortal } from 'react-dom';
-import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import LoginModal from '../auth/LoginModal';
 
 /**
- * SessionExpiredModal - Shows when a 401 error is intercepted
- * Forces user to re-login - no "dismiss" option
- * 
- * Note: Uses window.location.href instead of useNavigate because
- * this component renders outside of RouterProvider context.
+ * SessionExpiredModal - shown when a request is refused with 401 (the session
+ * expired, or the admin password changed).
+ *
+ * Signs the admin in where they are: nothing is reloaded, and the request that was
+ * refused is sent again with the new token (see authFetch), so an evaluation or
+ * other edit being saved is not lost. Closing it cancels that request.
  */
 export default function SessionExpiredModal() {
-  const { sessionExpired, logout } = useAuth();
+  const { sessionExpired, login, cancelSignIn } = useAuth();
 
-  if (!sessionExpired) return null;
-
-  const handleLogin = () => {
-    logout();
-    // Redirect to root — app will show login modal via ProtectedRoute if needed
-    window.location.href = '/';
-  };
-
-  return createPortal(
-    <div className="modal-overlay z-[200]">
-      <div className="bg-surface rounded-xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden animate-scale-in">
-        {/* Header with warning color */}
-        <div className="bg-warning/10 p-6 flex flex-col items-center">
-          <div className="w-14 h-14 rounded-full bg-warning/20 flex items-center justify-center mb-3">
-            <AlertTriangle className="w-7 h-7 text-warning" />
-          </div>
-          <h2 className="text-xl font-semibold text-gray-900">Session Expired</h2>
-        </div>
-
-        {/* Body */}
-        <div className="p-6 text-center">
-          <p className="text-gray-600 mb-6">
-            Your session has expired due to inactivity or the token is no longer valid.
-            Please sign in again to continue.
-          </p>
-
-          <button
-            onClick={handleLogin}
-            className="w-full px-4 py-3 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors font-medium shadow-sm"
-          >
-            Sign In
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+  return (
+    <LoginModal
+      isOpen={sessionExpired}
+      onClose={cancelSignIn}
+      onSuccess={login}
+      title="Session expired"
+      subtitle="Sign in again to save your changes"
+      layer="z-[200]"
+    />
   );
 }
-

@@ -1,23 +1,19 @@
 import { randomBytes } from 'crypto';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
-import { resolve, dirname } from 'path';
-import { customDbPath } from './db.js';
+import { join } from 'path';
+import { dataDirectory } from './db.js';
 
 /**
  * JWT Secret management — unique per installation.
  *
  * Priority:
  * 1. JWT_SECRET env var (CI, custom deployments)
- * 2. .jwt-secret file adjacent to the database
+ * 2. .jwt-secret file next to the database (dataDirectory: the desktop's app data,
+ *    Docker's volume, server/prisma in development)
  * 3. Generate new secret and persist it
  */
 function getSecretPath() {
-  if (customDbPath) {
-    // Tauri sidecar: store next to the DB in app_data_dir
-    return resolve(dirname(customDbPath), '.jwt-secret');
-  }
-  // Dev mode: store next to skills.db in server/prisma/
-  return resolve(process.cwd(), 'prisma/.jwt-secret');
+  return join(dataDirectory(), '.jwt-secret');
 }
 
 function loadOrCreateSecret() {

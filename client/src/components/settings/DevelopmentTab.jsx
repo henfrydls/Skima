@@ -7,7 +7,6 @@ import { API_BASE } from '../../lib/apiBase';
 import Button from '../common/Button';
 import EmptyState from '../common/EmptyState';
 import ConfirmModal from '../common/ConfirmModal';
-import LoginModal from '../auth/LoginModal';
 import PlanFormModal from './DevelopmentPlanFormModal';
 import GoalFormModal from './DevelopmentGoalFormModal';
 import ActionFormModal from './DevelopmentActionFormModal';
@@ -129,7 +128,6 @@ export default function DevelopmentTab({ isActive }) {
   const [expandedGoalId, setExpandedGoalId] = useState(null);
 
   // Auth modal
-  const [showLogin, setShowLogin] = useState(false);
 
   // Plan modals
   const [planModal, setPlanModal] = useState(null); // null | { mode: 'create' } | { mode: 'edit', plan }
@@ -220,11 +218,8 @@ export default function DevelopmentTab({ isActive }) {
       setPlanModal(null);
       fetchPlans();
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to create plan');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to create plan');
     }
   };
 
@@ -242,11 +237,8 @@ export default function DevelopmentTab({ isActive }) {
       setPlanModal(null);
       fetchPlans();
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to update plan');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to update plan');
     }
   };
 
@@ -262,11 +254,8 @@ export default function DevelopmentTab({ isActive }) {
       if (expandedPlanId === deletePlanTarget.id) setExpandedPlanId(null);
       fetchPlans();
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to delete plan');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to delete plan');
     } finally {
       setDeleting(false);
     }
@@ -287,11 +276,8 @@ export default function DevelopmentTab({ isActive }) {
       setGoalModal(null);
       refetchPlanDetail(planId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to create goal');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to create goal');
     }
   };
 
@@ -309,11 +295,8 @@ export default function DevelopmentTab({ isActive }) {
       setGoalModal(null);
       if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to update goal');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to update goal');
     }
   };
 
@@ -328,11 +311,8 @@ export default function DevelopmentTab({ isActive }) {
       setDeleteGoalTarget(null);
       if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to delete goal');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to delete goal');
     } finally {
       setDeleting(false);
     }
@@ -353,11 +333,8 @@ export default function DevelopmentTab({ isActive }) {
       setActionModal(null);
       if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to create action');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to create action');
     }
   };
 
@@ -387,11 +364,8 @@ export default function DevelopmentTab({ isActive }) {
       setActionModal(null);
       if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to update action');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to update action');
     }
   };
 
@@ -415,13 +389,10 @@ export default function DevelopmentTab({ isActive }) {
       })));
       toast.success(`Status changed to ${ACTION_STATUS_MAP[newStatus]?.label || newStatus}`);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to update action status');
-        // Refetch to restore correct state
-        if (expandedPlanId) refetchPlanDetail(expandedPlanId);
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to update action status');
+      // Refetch to restore correct state
+      if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     }
   };
 
@@ -436,11 +407,8 @@ export default function DevelopmentTab({ isActive }) {
       setDeleteActionTarget(null);
       if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') {
-        setShowLogin(true);
-      } else {
-        toast.error('Failed to delete action');
-      }
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; nothing to report.
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to delete action');
     } finally {
       setDeleting(false);
     }
@@ -459,8 +427,7 @@ export default function DevelopmentTab({ isActive }) {
       toast.success('Goal marked as completed!');
       if (expandedPlanId) refetchPlanDetail(expandedPlanId);
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') setShowLogin(true);
-      else toast.error('Failed to complete goal');
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to complete goal');
     }
   };
 
@@ -476,8 +443,7 @@ export default function DevelopmentTab({ isActive }) {
       toast.success('Plan marked as completed!');
       fetchPlans();
     } catch (err) {
-      if (err.message === 'SESSION_EXPIRED') setShowLogin(true);
-      else toast.error('Failed to complete plan');
+      if (err.message !== 'SESSION_EXPIRED') toast.error('Failed to complete plan');
     }
   };
 
@@ -998,11 +964,6 @@ export default function DevelopmentTab({ isActive }) {
         confirmText="Delete"
         isLoading={deleting}
       />
-
-      {/* Login modal for auth errors */}
-      {showLogin && (
-        <LoginModal onClose={() => setShowLogin(false)} onSuccess={() => setShowLogin(false)} />
-      )}
     </div>
   );
 }

@@ -28,7 +28,7 @@ const GUARDED_READS = new Set(['/export', '/checkin-fields']);
 
 // Express routes case-insensitively and accepts a trailing slash, so /EXPORT and
 // /export/ reach the export route: compare the path the same way it is matched.
-function routePath(path) {
+export function routePath(path) {
   return path.toLowerCase().replace(/\/+$/, '');
 }
 

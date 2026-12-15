@@ -7,7 +7,7 @@ import {
   SKILLS,
   COLLABORATORS,
   ROLE_PROFILES,
-  generateSnapshots,
+  demoTimeline,
 } from '../data/seedData.js';
 
 const router = Router();
@@ -96,7 +96,9 @@ router.post('/', adminOnceSetUp, async (req, res) => {
       }
 
       // Create collaborators
-      for (const collab of COLLABORATORS) {
+      // Dated relative to today, so Evolution's default range is never empty (#157).
+      const timeline = demoTimeline();
+      for (const collab of timeline.collaborators) {
         await tx.collaborator.create({ data: collab });
       }
 
@@ -110,7 +112,7 @@ router.post('/', adminOnceSetUp, async (req, res) => {
       }
 
       // Generate evaluation snapshots
-      const snapshots = generateSnapshots();
+      const snapshots = timeline.snapshots;
       const allAssessments = [];
 
       // Create evaluation sessions individually (need IDs for assessments)
@@ -190,7 +192,7 @@ router.post('/', adminOnceSetUp, async (req, res) => {
       const plan1 = await tx.developmentPlan.create({
         data: {
           collaboratorId: 208,
-          title: 'Q2 2026 Growth Plan',
+          title: 'Quarterly Growth Plan',
           description: 'Focused on improving testing and architecture skills for senior tech lead readiness.',
           targetRole: 'Tech Lead',
           status: 'active',

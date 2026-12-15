@@ -8,6 +8,7 @@ const mockContext = {
   progress: { downloaded: 0, total: 0 },
   error: null,
   installNow: vi.fn(),
+  checkNow: vi.fn(),
   remindLater: vi.fn(),
   skipVersion: vi.fn(),
   dismissError: vi.fn(),
@@ -138,12 +139,23 @@ describe('UpdateModal', () => {
       expect(screen.getByText(/Network failure/)).toBeInTheDocument();
     });
 
-    it('clicking Try again calls installNow', () => {
+    it('clicking Try again repeats the install of the update found', () => {
       mockContext.state = 'error';
       mockContext.error = 'Network failure';
       render(<UpdateModal />);
       fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
       expect(mockContext.installNow).toHaveBeenCalled();
+      expect(mockContext.checkNow).not.toHaveBeenCalled();
+    });
+
+    it('with no update found, Try again repeats the check, not the install (#159)', () => {
+      mockContext.state = 'error';
+      mockContext.error = 'Network failure';
+      mockContext.updateInfo = null;
+      render(<UpdateModal />);
+      fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
+      expect(mockContext.checkNow).toHaveBeenCalledWith({ silent: false });
+      expect(mockContext.installNow).not.toHaveBeenCalled();
     });
 
     it('clicking Close calls dismissError', () => {

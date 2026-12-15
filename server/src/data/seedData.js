@@ -360,3 +360,48 @@ export const generateSnapshots = () => {
 
   return snapshots;
 };
+
+// ============================================
+// DATES RELATIVE TO TODAY (#157)
+// ============================================
+// The history above is written as it was when the demo was made: its latest
+// evaluation is at the end of SEED_LATEST_MONTH. Seeding moves every date by whole
+// months so that latest evaluation lands at the end of last month, and the history
+// keeps covering Evolution's default range ("Last 12 months") whenever it is seeded.
+export const SEED_LATEST_MONTH = '2025-12';
+
+const daysInMonth = (year, monthIndex) => new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+
+/** Months from SEED_LATEST_MONTH to the month before `now` (UTC). */
+export const monthsToToday = (now = new Date()) => {
+  const [y, m] = SEED_LATEST_MONTH.split('-').map(Number);
+  return (now.getUTCFullYear() * 12 + now.getUTCMonth() - 1) - (y * 12 + (m - 1));
+};
+
+/**
+ * A YYYY-MM-DD date (or Date) moved by whole months. A month-end stays a month-end
+ * (2025-02-28 + 1 month = 2025-03-31); other days are kept, clamped to the month.
+ */
+export const shiftMonths = (date, months) => {
+  const iso = date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  const [y, m, d] = iso.split('-').map(Number);
+  const wasMonthEnd = d === daysInMonth(y, m - 1);
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = total - ny * 12;
+  const last = daysInMonth(ny, nm);
+  const day = wasMonthEnd ? last : Math.min(d, last);
+  return `${ny}-${String(nm + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+/** The demo people and their evaluation history, dated relative to `now`. */
+export const demoTimeline = (now = new Date()) => {
+  const months = monthsToToday(now);
+  return {
+    collaborators: COLLABORATORS.map((c) => ({
+      ...c,
+      joinedAt: c.joinedAt ? new Date(shiftMonths(c.joinedAt, months)) : c.joinedAt,
+    })),
+    snapshots: generateSnapshots().map((s) => ({ ...s, date: shiftMonths(s.date, months) })),
+  };
+};

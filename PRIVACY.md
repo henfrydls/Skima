@@ -25,7 +25,7 @@ At most once a day (days are counted in UTC), and only on a day someone uses Ski
 - the app version, for example `1.6.0`;
 - your operating system, as one word: `windows`, `macos` or `linux`;
 - the processor type, for example `x64` or `arm64`;
-- how Skima was installed, as one word, for example `installer`, `store`, `dmg`, `appimage`, `deb` or `docker`;
+- how Skima was installed, as one word, for example `installer`, `store`, `dmg`, `appimage`, `deb`, `docker`, or `server` for the server run by itself;
 - the date.
 
 That is everything the message says about your copy. It is addressed to our server with fixed labels that are the same in every copy of Skima, and identifies itself as `Skima`. It never includes your organization's name, your people, their skills, evaluations or plans, your language, your location, or anything typed into Skima. **Settings → About → What gets sent** shows the exact values your copy sends. The code is one file, `server/src/checkin.js`.

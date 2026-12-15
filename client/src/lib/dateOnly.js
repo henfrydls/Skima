@@ -21,3 +21,14 @@ export function formatDateOnly(value, options = { month: 'short', day: 'numeric'
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString(locale, { ...options, timeZone: 'UTC' });
 }
+
+/**
+ * Calendar days from today (local) to a date-only value (stored as UTC midnight):
+ * 0 on the day itself, negative after it.
+ */
+export function daysUntil(dateOnly, now = new Date()) {
+  const end = new Date(dateOnly);
+  const endDay = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((endDay - today) / (24 * 60 * 60 * 1000));
+}

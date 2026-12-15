@@ -22,7 +22,7 @@ import ConfirmModal from '../components/common/ConfirmModal';
 export default function SetupView({ onSetupComplete }) {
   const navigate = useNavigate();
   const { isDemo, refetchConfig } = useConfig();
-  const { logout, getHeaders } = useAuth();
+  const { login, logout, authFetch } = useAuth();
   const [formData, setFormData] = useState({
     companyName: '',
     adminName: '',
@@ -48,7 +48,7 @@ export default function SetupView({ onSetupComplete }) {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Error creating demo data');
+        throw new Error(data.message || data.error || 'Error creating demo data');
       }
 
       // Clear any dismissed banner so it shows in demo mode
@@ -71,10 +71,10 @@ export default function SetupView({ onSetupComplete }) {
     setError(null);
 
     try {
-      // With a token: replacing data under a real password needs the admin's session.
-      const response = await fetch(`${API_BASE}/api/setup`, {
+      // Replacing data under a real password needs the admin's session: on a 401,
+      // authFetch asks them to sign in and sends this again.
+      const response = await authFetch(`${API_BASE}/api/setup`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify({
           companyName: formData.companyName.trim(),
           adminName: formData.adminName.trim(),
@@ -85,11 +85,13 @@ export default function SetupView({ onSetupComplete }) {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to setup');
+        // The server answers with message (error in older handlers).
+        throw new Error(data.message || data.error || 'Failed to setup');
       }
 
-      // Clear previous auth state and demo banner
-      logout();
+      // Replace the previous (demo) session with the new admin's
+      if (data.token) login(data.token);
+      else logout();
       try { sessionStorage.removeItem('demoBannerDismissed'); } catch { /* ignore */ }
 
       toast.success('Configuration saved!');
@@ -97,6 +99,8 @@ export default function SetupView({ onSetupComplete }) {
       await refetchConfig();
       navigate('/');
     } catch (err) {
+      // SESSION_EXPIRED: the admin closed the sign-in dialog; the form stays as it is.
+      if (err.message === 'SESSION_EXPIRED') return;
       console.error('Setup error:', err);
       setError(err.message || 'Error saving configuration.');
       toast.error('Error saving configuration.');

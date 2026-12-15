@@ -14,7 +14,7 @@ const REPO_URL = 'https://github.com/henfrydls/Skima';
  */
 export default function AboutTab() {
   const version = useAppVersion();
-  const { state, checkNow, isTauri, isStoreInstall } = useUpdate();
+  const { state, error, checkNow, isTauri, isStoreInstall } = useUpdate();
 
   // Default ON unless explicitly set to "false"
   const [autoCheck, setAutoCheck] = useState(
@@ -71,6 +71,11 @@ export default function AboutTab() {
                 <p className="text-sm text-gray-700">
                   Check for new versions on GitHub Releases.
                 </p>
+                {state === 'check-failed' && (
+                  <p className="text-xs text-gray-500 mt-1" title={error || undefined}>
+                    The last check could not reach the update server. Check your connection and try again.
+                  </p>
+                )}
               </div>
               <Button
                 variant="secondary"
