@@ -192,7 +192,7 @@ router.post('/', adminOnceSetUp, async (req, res) => {
       const plan1 = await tx.developmentPlan.create({
         data: {
           collaboratorId: 208,
-          title: 'Q2 2026 Growth Plan',
+          title: 'Quarterly Growth Plan',
           description: 'Focused on improving testing and architecture skills for senior tech lead readiness.',
           targetRole: 'Tech Lead',
           status: 'active',
