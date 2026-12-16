@@ -1,5 +1,6 @@
 import express from 'express';
 import { readProfileSkills } from '../profileSkills.js';
+import { weightedLevel } from '../averages.js';
 import { prisma } from '../db.js';
 
 const router = express.Router();
@@ -224,8 +225,13 @@ router.get('/', async (req, res) => {
       }
 
       if (validAssessments.length === 0) return;
-      
-      const avgScore = validAssessments.reduce((a, b) => a + b.nivel, 0) / validAssessments.length;
+
+      // Weighted by importance in the role (averages.js). The bug #31 fallback has no
+      // weights to use, so its rows count equally.
+      const weighted = roleSkills
+        ? weightedLevel(validAssessments.map(a => ({ nivel: a.nivel, criticidad: roleSkills[a.skillId.toString()] || 'N' })))
+        : null;
+      const avgScore = weighted ?? validAssessments.reduce((a, b) => a + b.nivel, 0) / validAssessments.length;
       const roundedScore = Math.round(avgScore * 10) / 10;
       
       // Track by collaborator

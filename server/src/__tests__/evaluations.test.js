@@ -108,6 +108,23 @@ describe('Evaluation endpoints', () => {
     });
   });
 
+  describe('GET /api/data average', () => {
+    // #177: promedio is weighted by importance in the current role (C 3, I 2, D 1).
+    it('weights promedio by importance and leaves N/A out', async () => {
+      await prisma.roleProfile.update({ where: { rol: 'Developer' }, data: { skills: JSON.stringify({ 1: 'C', 2: 'D' }) } });
+      await prisma.skill.create({ data: { id: 3, nombre: 'Go', categoriaId: 1 } });
+      await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 2, frecuencia: 'D' }, 2: { nivel: 5, frecuencia: 'S' }, 3: { nivel: 5, frecuencia: 'S' } } });
+
+      const res = await request(app).get('/api/data');
+      const ana = res.body.collaborators.find((c) => c.id === collab.id);
+
+      // (2×3 + 5×1) / 4 = 2.75 -> 2.8; skill 3 is not in the profile (N/A)
+      expect(ana.promedio).toBe(2.8);
+    });
+  });
+
   describe('POST /api/evaluations', () => {
     it('creates a session and returns a uuid', async () => {
       const res = await request(app)

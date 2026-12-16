@@ -133,30 +133,72 @@ export const evaluarSkill = (nivel, frecuencia, criticidad) => {
   };
 };
 
+// ============================================
+// AVERAGE LEVEL (one formula for the whole app)
+// ============================================
+
+/** Importance of a skill in the role: critical 3, important 2, desirable 1. N/A does not count. */
+export const IMPORTANCE_WEIGHTS = { C: 3, I: 2, D: 1 };
+
 /**
- * Calculate average nivel from an array of assessments, respecting Role Profile if provided
- * @param {Array} assessments - Array of { skillId, nivel }
- * @param {Object} roleProfile - Map of skillId -> criticality ('C','I','D','N'). If 'N', ignore.
- * @returns {number} Average nivel rounded to 1 decimal
+ * A person's average level, weighted by each skill's importance in their role. Skills
+ * marked N/A and skills without a level do not count. The server's averages.js uses
+ * the same formula for /api/data and Evolution.
+ *
+ * @param {Iterable<{ nivel: number, criticidad: string }>} entries
+ * @returns {number|null} the unrounded average, or null if no skill counts
+ */
+export const weightedLevel = (entries = []) => {
+  let sum = 0;
+  let weight = 0;
+  for (const { nivel, criticidad } of entries) {
+    const w = IMPORTANCE_WEIGHTS[criticidad] || 0;
+    if (!w || !(nivel > 0)) continue;
+    sum += nivel * w;
+    weight += w;
+  }
+  return weight > 0 ? sum / weight : null;
+};
+
+/**
+ * Average level of an evaluation's assessments, weighted by importance. With a role
+ * profile, each skill's importance comes from it (missing = N/A); without one, from
+ * the criticality stored on the assessment, if any.
+ * @param {Array} assessments - Array of { skillId, nivel, criticidad? }
+ * @param {Object} roleProfile - Map of skillId -> criticality ('C','I','D','N')
+ * @returns {number} Average nivel rounded to 1 decimal, 0 if no skill counts
  */
 export const calculateSessionAverage = (assessments = [], roleProfile = null) => {
   if (!assessments || assessments.length === 0) return 0;
-  
-  let validAssessments = assessments.filter(a => a.nivel && a.nivel > 0);
-  
-  // If Role Profile provided, filter out N/A skills
-  if (roleProfile) {
-    validAssessments = validAssessments.filter(a => {
-      const skillId = a.skillId?.toString();
-      const criticality = roleProfile[skillId] || 'N';
-      return criticality !== 'N';
-    });
-  }
+  const entries = assessments.map(a => ({
+    nivel: a.nivel,
+    // With no profile and no stored criticality, no importance is known: every level
+    // counts the same (weight 1, as a desirable skill).
+    criticidad: roleProfile ? (roleProfile[a.skillId?.toString()] || 'N') : (a.criticidad ?? 'D'),
+  }));
+  const avg = weightedLevel(entries);
+  return avg === null ? 0 : Math.round(avg * 10) / 10;
+};
 
-  if (validAssessments.length === 0) return 0;
-  
-  const sum = validAssessments.reduce((acc, a) => acc + a.nivel, 0);
-  return Math.round((sum / validAssessments.length) * 10) / 10;
+/**
+ * Category averages of a person's levels, keyed by category abbreviation, over the
+ * skills their role requires (N/A left out). Team Matrix and the drawer's previous
+ * evaluation both use it, so the two can be compared.
+ * @param {Object} levels - { skillId: { nivel } }
+ * @param {Array} skills - skills with id and categoria
+ * @param {Array} categories - categories with id and abrev
+ * @param {Object} roleProfile - { skillId: criticality }
+ */
+export const categoryAveragesForRole = (levels = {}, skills = [], categories = [], roleProfile = {}) => {
+  const result = {};
+  categories.forEach(cat => {
+    const values = skills
+      .filter(s => s.categoria === cat.id && (roleProfile[s.id] || 'N') !== 'N')
+      .map(s => levels[s.id]?.nivel)
+      .filter(n => n > 0);
+    result[cat.abrev] = values.length > 0 ? values.reduce((sum, n) => sum + n, 0) / values.length : 0;
+  });
+  return result;
 };
 
 /**
@@ -195,42 +237,28 @@ export const calculateSparkline = (sessions = [], roleProfile = null) => {
 };
 
 /**
- * Build previous snapshot data for comparison in drawer
- * @param {Array} sessions - Array of evaluation sessions (ordered by date desc)
+ * The previous evaluation, for the drawer's comparison. Its average and category
+ * averages use the same formulas and the same role profile as the current ones, so
+ * the change shown is a real change (#177).
+ * @param {Array} sessions - evaluation sessions, newest first
+ * @param {Object} roleProfile - the person's current role profile
+ * @param {Array} skills - skills with id and categoria
+ * @param {Array} categories - categories with id and abrev
  * @returns {Object|null} Previous snapshot or null if not available
  */
-export const buildPreviousSnapshot = (sessions = []) => {
+export const buildPreviousSnapshot = (sessions = [], roleProfile = {}, skills = [], categories = []) => {
   if (!sessions || sessions.length < 2) return null;
-  
+
   const previousSession = sessions[1]; // Second most recent
-  
-  // Calculate category averages
-  const categoryAverages = {};
-  const categoryAssessments = {};
-  
-  previousSession.assessments.forEach(a => {
-    const catName = a.categoriaNombre; // Assuming backend sends this or we need to lookup? 
-    // Note: Backend might not send categoriaNombre directly in nested assessments unless included.
-    // If missing, this might rely on specific data shape. Existing code assumed it worked.
-    // We'll keep existing logic/assumption.
-    if (!categoryAssessments[catName]) {
-      categoryAssessments[catName] = [];
-    }
-    categoryAssessments[catName].push(a.nivel);
-  });
-  
-  Object.entries(categoryAssessments).forEach(([catName, nivels]) => {
-    categoryAverages[catName] = Math.round(
-      (nivels.reduce((sum, n) => sum + n, 0) / nivels.length) * 10
-    ) / 10;
-  });
-  
+  const levels = {};
+  previousSession.assessments.forEach(a => { levels[a.skillId] = { nivel: a.nivel }; });
+
   return {
     id: previousSession.id,
     evaluatedAt: previousSession.evaluatedAt,
     rol: previousSession.collaboratorRol,
-    promedio: calculateSessionAverage(previousSession.assessments),
-    categorias: categoryAverages,
+    promedio: calculateSessionAverage(previousSession.assessments, roleProfile),
+    categorias: categoryAveragesForRole(levels, skills, categories, roleProfile),
   };
 };
 
