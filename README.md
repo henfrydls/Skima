@@ -156,6 +156,14 @@ docker run -d -p 3000:3001 -v skima-data:/app/data ghcr.io/henfrydls/skima:lates
 
 Open `http://localhost:3000` in your browser. Data persists in a Docker volume.
 
+**Reaching Skima by name.** `localhost` and IP addresses (for example `http://192.168.1.20:3000`) work as they are. To open Skima by a host name, or through a reverse proxy, list the names in `ALLOWED_HOSTS` (comma-separated). Once it is set, only `localhost` and the entries in the list are accepted, so add the IP address too if you still use it:
+
+```bash
+docker run -d -p 3000:3001 -v skima-data:/app/data -e ALLOWED_HOSTS=skima.lan,192.168.1.20 ghcr.io/henfrydls/skima:latest
+```
+
+In `docker-compose.yml`, uncomment the `environment` lines and set the same value.
+
 **Updating a self-hosted instance:** pull the new image and restart — the in-app updater doesn't apply to the web/Docker deployment.
 
 ```bash
