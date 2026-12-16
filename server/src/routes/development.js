@@ -493,7 +493,8 @@ router.get('/collaborators/:id/suggested-goals', async (req, res) => {
 
     // Batch fetch all skills upfront to avoid N+1 queries (Sprint 7.5 audit item 7.5.3)
     const skillIds = Object.keys(roleSkills).map(id => parseInt(id, 10));
-    const allSkills = await prisma.skill.findMany({ where: { id: { in: skillIds } } });
+    // Archived skills get no suggested goal (#162).
+    const allSkills = await prisma.skill.findMany({ where: { id: { in: skillIds }, isActive: true } });
     const skillMap = new Map(allSkills.map(s => [s.id, s]));
 
     // Calculate gaps
