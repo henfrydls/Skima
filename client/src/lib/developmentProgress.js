@@ -22,12 +22,20 @@ export function goalProgress(actions = []) {
 /** The goals that count: a cancelled goal is left out of plan progress and of the goals total (#197). */
 export const countableGoals = (goals = []) => goals.filter((g) => g.status !== 'cancelled');
 
-/** Aggregated over every goal's countable actions, so it agrees with the goals shown. */
+/**
+ * Plan progress is the average of its countable goals' progress, so each goal weighs
+ * the same whatever its number of actions, as GET /development-plans/:id/progress
+ * computes it. `completed` and `total` still count the countable actions of those goals,
+ * for the "x/y actions" figures shown next to it.
+ */
 export function planProgress(goals = []) {
-  return countableGoals(goals).reduce((acc, goal) => {
-    const { completed, total } = goalProgress(goal.actions);
-    return ratio(acc.completed + completed, acc.total + total);
-  }, ratio(0, 0));
+  const perGoal = countableGoals(goals).map((goal) => goalProgress(goal.actions));
+  const completed = perGoal.reduce((sum, g) => sum + g.completed, 0);
+  const total = perGoal.reduce((sum, g) => sum + g.total, 0);
+  const percent = perGoal.length > 0
+    ? Math.round(perGoal.reduce((sum, g) => sum + g.percent, 0) / perGoal.length)
+    : 0;
+  return { completed, total, percent };
 }
 
 /** All countable actions completed, and at least one of them; or all actions skipped. */

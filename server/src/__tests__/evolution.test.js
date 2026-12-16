@@ -120,6 +120,71 @@ describe('Evolution Routes', () => {
       expect(supportCase).toBeDefined();
       expect(supportCase.criticalGaps).toBeGreaterThanOrEqual(1);
     });
+
+    // A critical gap is a critical skill below the required level, 3 (criticalGaps.js).
+    it('flags a critical skill at 2.8, below the required level of 3', async () => {
+      const { collaborator, skill } = await seedEvolutionData({ nivel: 2.8 });
+      await prisma.roleProfile.create({
+        data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) },
+      });
+
+      const res = await request(app).get('/api/skills/evolution');
+
+      expect(res.body.insights.supportCases.map((s) => s.id)).toEqual([collaborator.id]);
+      expect(res.body.insights.supportCases[0].criticalGaps).toBe(1);
+    });
+
+    it('does not flag a critical skill at the required level', async () => {
+      const { skill } = await seedEvolutionData({ nivel: 3 });
+      await prisma.roleProfile.create({
+        data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) },
+      });
+
+      const res = await request(app).get('/api/skills/evolution');
+
+      expect(res.body.insights.supportCount).toBe(0);
+    });
+
+    it('counts an active critical skill with no level as a gap for an evaluated person', async () => {
+      const { collaborator, skill, category } = await seedEvolutionData({ nivel: 4 });
+      const unrated = await prisma.skill.create({ data: { nombre: 'Unrated', categoriaId: category.id } });
+      await prisma.roleProfile.create({
+        data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C', [unrated.id]: 'C' }) },
+      });
+
+      const res = await request(app).get('/api/skills/evolution');
+
+      const supportCase = res.body.insights.supportCases.find((s) => s.id === collaborator.id);
+      expect(supportCase.criticalGaps).toBe(1);
+    });
+
+    // #162: archived skills are not critical gaps.
+    it('leaves archived skills out of the critical gaps', async () => {
+      const { collaborator, skill, category, session } = await seedEvolutionData({ nivel: 1 });
+      // An active skill keeps the person in Evolution once the critical one is archived.
+      const current = await prisma.skill.create({ data: { nombre: 'Current', categoriaId: category.id } });
+      await prisma.assessment.create({
+        data: {
+          collaboratorId: collaborator.id, skillId: current.id, nivel: 4,
+          criticidad: 'I', frecuencia: 'D', evaluationSessionId: session.id,
+        },
+      });
+      const archivedUnrated = await prisma.skill.create({
+        data: { nombre: 'Old', categoriaId: category.id, isActive: false },
+      });
+      await prisma.skill.update({ where: { id: skill.id }, data: { isActive: false } });
+      await prisma.roleProfile.create({
+        data: {
+          rol: 'Developer',
+          skills: JSON.stringify({ [skill.id]: 'C', [archivedUnrated.id]: 'C', [current.id]: 'I' }),
+        },
+      });
+
+      const res = await request(app).get('/api/skills/evolution');
+
+      expect(res.body.employees.map((e) => e.id)).toEqual([collaborator.id]);
+      expect(res.body.insights.supportCount).toBe(0);
+    });
   });
 
   // ============================================

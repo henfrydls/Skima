@@ -568,6 +568,17 @@ describe('Development Plans API', () => {
       expect(res.body[1].skillName).toBe('TypeScript');
     });
 
+    // #162: an archived skill gets no suggested goal.
+    it('suggests no goal for an archived skill', async () => {
+      await prisma.skill.update({ where: { id: skill.id }, data: { isActive: false } });
+
+      const res = await request(app)
+        .get(`/api/collaborators/${collaborator.id}/suggested-goals`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.map((g) => g.skillId)).not.toContain(skill.id);
+    });
+
     it('limits suggestions to max 5', async () => {
       // Create 6 skills with gaps
       const skills = [];

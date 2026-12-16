@@ -129,6 +129,11 @@ export default function EvolutionList({ collaborators, timeRange = '12m' }) {
                       <div>
                         <p className="font-medium text-slate-800">{collab.nombre}</p>
                         <p className="text-xs text-slate-500">{collab.rol}</p>
+                        {(collab.isNewHire || collab.insufficientData) && (
+                          <p className="text-xs text-slate-500">
+                            Not counted for Top Growth: {collab.isNewHire ? 'new hire' : 'fewer than two evaluations'}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </td>
