@@ -138,6 +138,58 @@ describe('Evolution Routes', () => {
       expect(supportCase.criticalGaps).toBeGreaterThanOrEqual(1);
     });
 
+    // #205: Need support compares with the start of the period, not a fixed trend.
+    describe('previous support count', () => {
+      const monthsAgo = (n) => { const d = new Date(); d.setMonth(d.getMonth() - n); return d; };
+      const addSession = async (collaborator, skill, nivel, evaluatedAt) => {
+        const session = await prisma.evaluationSession.create({
+          data: { collaboratorId: collaborator.id, collaboratorNombre: collaborator.nombre, collaboratorRol: 'Developer', evaluatedAt },
+        });
+        await prisma.assessment.create({
+          data: { collaboratorId: collaborator.id, skillId: skill.id, nivel, criticidad: 'C', frecuencia: 'D', evaluationSessionId: session.id },
+        });
+      };
+
+      it('counts the cases at the start of the period, for the same people', async () => {
+        // Gap 18 months ago, closed last month.
+        const { collaborator, skill } = await seedEvolutionData({ nivel: 4, evaluatedAt: monthsAgo(1) });
+        await addSession(collaborator, skill, 2, monthsAgo(18));
+        // A second person: no gap before, gap now.
+        const other = await prisma.collaborator.create({ data: { nombre: 'Luis', rol: 'Developer', isActive: true, joinedAt: new Date('2023-01-01') } });
+        await addSession(other, skill, 4, monthsAgo(20));
+        await addSession(other, skill, 1, monthsAgo(2));
+        await prisma.roleProfile.create({ data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) } });
+
+        const res = await request(app).get('/api/skills/evolution?range=12m');
+
+        expect(res.body.insights.supportCount).toBe(1);
+        expect(res.body.insights.previousSupportCount).toBe(1);
+      });
+
+      it('goes down when a gap is closed during the period', async () => {
+        const { collaborator, skill } = await seedEvolutionData({ nivel: 3, evaluatedAt: monthsAgo(1) });
+        await addSession(collaborator, skill, 2.8, monthsAgo(8));
+        await prisma.roleProfile.create({ data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) } });
+
+        const res = await request(app).get('/api/skills/evolution?range=6m');
+
+        expect(res.body.insights.supportCount).toBe(0);
+        expect(res.body.insights.previousSupportCount).toBe(1);
+      });
+
+      it('is null when nobody was evaluated before the period', async () => {
+        const { skill } = await seedEvolutionData({ nivel: 1, evaluatedAt: monthsAgo(1) });
+        await prisma.roleProfile.create({ data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) } });
+
+        const sixMonths = await request(app).get('/api/skills/evolution?range=6m');
+        const all = await request(app).get('/api/skills/evolution?range=all');
+
+        expect(sixMonths.body.insights.supportCount).toBe(1);
+        expect(sixMonths.body.insights.previousSupportCount).toBeNull();
+        expect(all.body.insights.previousSupportCount).toBeNull();
+      });
+    });
+
     // A critical gap is a critical skill below the required level, 3 (criticalGaps.js).
     it('flags a critical skill at 2.8, below the required level of 3', async () => {
       const { collaborator, skill } = await seedEvolutionData({ nivel: 2.8 });

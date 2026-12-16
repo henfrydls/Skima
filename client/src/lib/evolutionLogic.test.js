@@ -10,6 +10,7 @@ import {
   getNarrativeFromMeta,
   getTopImprover,
   getSupportCount,
+  getSupportTrend,
   calculateTeamVelocity,
   SKILL_THRESHOLDS,
 } from './evolutionLogic';
@@ -667,5 +668,18 @@ describe('SKILL_THRESHOLDS (re-export)', () => {
 
   it('should export GOAL threshold', () => {
     expect(SKILL_THRESHOLDS.GOAL).toBe(4.0);
+  });
+});
+
+describe('getSupportTrend', () => {
+  it('is the change in cases since the start of the period', () => {
+    expect(getSupportTrend({ supportCount: 2, previousSupportCount: 3 })).toBe(-1);
+    expect(getSupportTrend({ supportCount: 0, previousSupportCount: 0 })).toBe(0);
+  });
+
+  it('is null when there is nothing to compare with', () => {
+    expect(getSupportTrend({ supportCount: 2, previousSupportCount: null })).toBeNull();
+    expect(getSupportTrend({ supportCount: 2 })).toBeNull();
+    expect(getSupportTrend(null)).toBeNull();
   });
 });

@@ -129,6 +129,18 @@ describe('StatCard', () => {
     expect(deltaElement).toBeInTheDocument();
   });
 
+  // #205: a fall is drawn as a fall, even when it is good news.
+  it('points the arrow down for a negative change, whatever the color', () => {
+    const { container } = render(
+      <StatCard title="Risk Metric" value={10} trend={-1} invertDelta deltaDecimals={0} icon={AlertTriangle} />
+    );
+
+    const delta = container.querySelector('.text-emerald-600');
+    expect(delta.querySelector('.lucide-trending-down')).toBeInTheDocument();
+    expect(delta).toHaveTextContent('-1');
+    expect(delta).not.toHaveTextContent('-1.0');
+  });
+
   it('renders sparkline when sparklineData provided', () => {
     const sparklineData = [10, 15, 12, 18, 20];
 
