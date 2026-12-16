@@ -4,7 +4,7 @@
  * Business logic functions for the Executive Dashboard.
  * Includes: metric calculations, gap prioritization, insight detection.
  */
-import { evaluarSkill, SKILL_THRESHOLDS } from './skillsLogic';
+import { evaluarSkill, SKILL_THRESHOLDS, weightedLevel } from './skillsLogic';
 
 // ============================================
 // WEIGHTS & CONSTANTS
@@ -223,22 +223,18 @@ export function detectBusFactorRisk(collaborators, skills) {
  * Calculates all executive metrics for the dashboard
  */
 export function calculateExecutiveMetrics(collaborators, skills, categories, isCriticalGap, roleProfiles = {}) {
-  // Helper to calculate average from skills object
-  const calcAvg = (skillsObj) => {
-    const vals = Object.values(skillsObj).map(s => s.nivel);
-    if (vals.length === 0) return 0;
-    return vals.reduce((sum, v) => sum + v, 0) / vals.length;
-  };
-
   // Filter to collaborators that have skill data (active in this period)
   const activeCollaborators = collaborators.filter(c => Object.keys(c.skills).length > 0);
 
-  // Overall average - calculate dynamically from skills
-  let totalSum = 0;
-  activeCollaborators.forEach(c => {
-    totalSum += calcAvg(c.skills);
-  });
-  const totalAvg = activeCollaborators.length > 0 ? totalSum / activeCollaborators.length : 0;
+  // Team average: the mean of each evaluated person's average level, weighted by
+  // importance in their role (weightedLevel, the formula used across the app). A person
+  // with no level in a required skill has no average and is left out of the mean.
+  const personAverages = activeCollaborators
+    .map(c => weightedLevel(Object.values(c.skills)))
+    .filter(avg => avg !== null);
+  const totalAvg = personAverages.length > 0
+    ? personAverages.reduce((sum, avg) => sum + avg, 0) / personAverages.length
+    : 0;
   
   // Count strengths (categories with average > 3.5)
   // Calculate category averages from collaborator skills

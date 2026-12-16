@@ -10,6 +10,7 @@ import {
   identifyGaps,
   identifyStrengths,
   calculateCategoryAverages,
+  categoryAveragesForRole,
   getTrendColor,
   calculateDelta,
 } from './skillsLogic';
@@ -421,8 +422,26 @@ describe('calculateSessionAverage', () => {
         { skillId: 2, nivel: 5 }, // I
         { skillId: 4, nivel: 4 }, // D
       ];
-      // (3 + 5 + 4) / 3 = 4.0
-      expect(calculateSessionAverage(assessments, roleProfile)).toBe(4);
+      // Weighted by importance: (3×3 + 5×2 + 4×1) / (3 + 2 + 1) = 23 / 6 = 3.8
+      expect(calculateSessionAverage(assessments, roleProfile)).toBe(3.8);
+    });
+
+    it('weights a critical skill three times a desirable one', () => {
+      const assessments = [
+        { skillId: 1, nivel: 2 }, // C
+        { skillId: 4, nivel: 5 }, // D
+      ];
+      // (2×3 + 5×1) / 4 = 2.75 -> 2.8; the plain mean would be 3.5
+      expect(calculateSessionAverage(assessments, roleProfile)).toBe(2.8);
+    });
+
+    it('uses the criticality stored on the assessments when there is no profile', () => {
+      const assessments = [
+        { skillId: 1, nivel: 2, criticidad: 'C' },
+        { skillId: 2, nivel: 5, criticidad: 'D' },
+        { skillId: 3, nivel: 5, criticidad: 'N' },
+      ];
+      expect(calculateSessionAverage(assessments)).toBe(2.8);
     });
 
     it('should return 0 when all skills are N in roleProfile', () => {
@@ -564,51 +583,49 @@ describe('buildPreviousSnapshot', () => {
     expect(buildPreviousSnapshot(undefined)).toBeNull();
   });
 
+  // #177: the previous evaluation uses the current formulas and profile, keyed like Team Matrix.
+  const skillsList = [
+    { id: 1, categoria: 1 },
+    { id: 2, categoria: 1 },
+    { id: 3, categoria: 2 },
+    { id: 4, categoria: 2 },
+  ];
+  const cats = [{ id: 1, abrev: 'TEC' }, { id: 2, abrev: 'SOF' }];
+  const profile = { 1: 'C', 2: 'D', 3: 'I', 4: 'N' };
+
   it('should build snapshot from the second session (index 1)', () => {
     const sessions = [
       {
         id: 10, evaluatedAt: '2025-02-01', collaboratorRol: 'Dev',
-        assessments: [{ skillId: 1, nivel: 5, categoriaNombre: 'Tech' }]
+        assessments: [{ skillId: 1, nivel: 5 }]
       },
       {
         id: 9, evaluatedAt: '2025-01-01', collaboratorRol: 'QA',
         assessments: [
-          { skillId: 1, nivel: 3, categoriaNombre: 'Tech' },
-          { skillId: 2, nivel: 4, categoriaNombre: 'Tech' },
-          { skillId: 3, nivel: 2, categoriaNombre: 'Soft' },
+          { skillId: 1, nivel: 3 },
+          { skillId: 2, nivel: 4 },
+          { skillId: 3, nivel: 2 },
+          { skillId: 4, nivel: 5 },
         ]
       },
     ];
-    const result = buildPreviousSnapshot(sessions);
-    expect(result).not.toBeNull();
+    const result = buildPreviousSnapshot(sessions, profile, skillsList, cats);
     expect(result.id).toBe(9);
     expect(result.evaluatedAt).toBe('2025-01-01');
     expect(result.rol).toBe('QA');
-    // promedio: (3 + 4 + 2) / 3 = 3.0
-    expect(result.promedio).toBe(3);
-    // Category averages
-    expect(result.categorias['Tech']).toBe(3.5); // (3+4)/2 = 3.5
-    expect(result.categorias['Soft']).toBe(2);   // 2/1 = 2
+    // Weighted, N/A left out: (3×3 + 4×1 + 2×2) / 6 = 17 / 6 = 2.8
+    expect(result.promedio).toBe(2.8);
+    // Keyed by abbreviation, as Team Matrix's current averages; skill 4 is N/A
+    expect(result.categorias).toEqual({ TEC: 3.5, SOF: 2 });
   });
 
-  it('should round category averages to 1 decimal', () => {
-    const sessions = [
-      {
-        id: 2, evaluatedAt: '2025-02-01', collaboratorRol: 'Dev',
-        assessments: [{ skillId: 1, nivel: 4, categoriaNombre: 'A' }]
-      },
-      {
-        id: 1, evaluatedAt: '2025-01-01', collaboratorRol: 'Dev',
-        assessments: [
-          { skillId: 1, nivel: 3, categoriaNombre: 'A' },
-          { skillId: 2, nivel: 4, categoriaNombre: 'A' },
-          { skillId: 3, nivel: 4, categoriaNombre: 'A' },
-        ]
-      },
-    ];
-    const result = buildPreviousSnapshot(sessions);
-    // (3 + 4 + 4) / 3 = 3.666... -> 3.7
-    expect(result.categorias['A']).toBe(3.7);
+  it('gives the same average as the current one for the same levels', () => {
+    const assessments = [{ skillId: 1, nivel: 3 }, { skillId: 3, nivel: 4 }];
+    const sessions = [{ id: 2, assessments }, { id: 1, assessments }];
+    const current = categoryAveragesForRole({ 1: { nivel: 3 }, 3: { nivel: 4 } }, skillsList, cats, profile);
+    const result = buildPreviousSnapshot(sessions, profile, skillsList, cats);
+    expect(result.categorias).toEqual(current);
+    expect(result.promedio).toBe(calculateSessionAverage(assessments, profile));
   });
 });
 

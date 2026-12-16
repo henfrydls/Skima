@@ -120,8 +120,8 @@ export default function DashboardView() {
     if (!snapshot) return collaborators; // Fallback
     
     // Virtual Snapshot: Reconstruct state at that date
-    return getSnapshotData(collaborators, snapshot.endDate);
-  }, [collaborators, selectedSnapshotId, availableSnapshots]);
+    return getSnapshotData(collaborators, snapshot.endDate, roleProfiles);
+  }, [collaborators, selectedSnapshotId, availableSnapshots, roleProfiles]);
 
   const isComparing = selectedSnapshotId !== null;
 
@@ -165,7 +165,7 @@ export default function DashboardView() {
         const compareDate = getPreviousPeriodDate(anchorDate, granularity);
         
         // Reconstruct state at that previous point
-        const prevCollaborators = getSnapshotData(collaborators, compareDate);
+        const prevCollaborators = getSnapshotData(collaborators, compareDate, roleProfiles);
         return calculateExecutiveMetrics(prevCollaborators, skills, categories, isCriticalGap, roleProfiles);
     }
     return null;
