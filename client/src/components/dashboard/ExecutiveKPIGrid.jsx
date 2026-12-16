@@ -28,7 +28,7 @@ export default function ExecutiveKPIGrid({
         icon={TrendingUp}
         color="primary"
         sparklineData={sparklineData.maturity}
-        helpContent="Team overall average based on all evaluations. Scale: < 2.5 Needs Attention · 2.5–3.5 Competent · >= 3.5 Strength. Goal: 4.0"
+        helpContent="Average level of the evaluated collaborators, weighted by importance in each role (critical 3, important 2, desirable 1; N/A not counted). Scale: < 2.5 Needs Attention · 2.5–3.5 Competent · >= 3.5 Strength. Goal: 4.0"
       />
 
       {/* 2. Riesgo de Talento - Critical Gaps */}
@@ -41,7 +41,7 @@ export default function ExecutiveKPIGrid({
         color="rose"
         invertDelta={true} // Lower is better
         suffix=""
-        helpContent="Skills marked as Critical (C) where the level is below the competent threshold (< 2.5). Require immediate action."
+        helpContent="Critical skills (C) of each evaluated collaborator's role below the required level (< 3), including critical skills not rated yet. Archived skills do not count. Require immediate action."
       />
 
       {/* 3. Densidad de Expertos */}
@@ -53,7 +53,7 @@ export default function ExecutiveKPIGrid({
         icon={Star}
         color="emerald"
         suffix="%"
-        helpContent="Percentage of skills evaluated at level 4+. Indicates the proportion of competencies where the team has advanced mastery."
+        helpContent="Percentage of skills evaluated at expert level (4 or more). Indicates the proportion of competencies where the team has advanced mastery."
       />
 
       {/* 4. Cobertura de Roles */}
@@ -65,7 +65,7 @@ export default function ExecutiveKPIGrid({
         icon={Shield}
         color="primary"
         suffix="%"
-        helpContent="Percentage of collaborators meeting all critical requirements of their role profile (level >= 2.5 in skills marked C)."
+        helpContent="Percentage of evaluated collaborators meeting all critical requirements of their role profile (level >= 3 in every skill marked C)."
         helpAlign="left"
       />
     </div>

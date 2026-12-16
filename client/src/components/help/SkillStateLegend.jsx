@@ -21,25 +21,25 @@ export default function SkillStateLegend({ compact = false, className = '' }) {
       id: 'critical',
       label: 'Critical Gap',
       dotClasses: 'w-4 h-4 rounded-full bg-gray-300 ring-2 ring-rose-500 ring-offset-1',
-      criteria: 'Critical skill (C) + frequent use (D/W) + level < 3'
+      criteria: 'Critical skill (C) below the required level (< 3)'
     },
     {
       id: 'improvement',
       label: 'Area for Improvement',
       dotClasses: 'w-4 h-4 rounded-full bg-gray-300 ring-2 ring-amber-400 ring-offset-1',
-      criteria: 'Critical skill with level < 3.5 or important with level < 3'
+      criteria: 'Critical skill at level 3 to 3.5, or important with level < 3'
     },
     {
       id: 'competent',
       label: 'Competent',
       dotClasses: 'w-4 h-4 rounded-full bg-competent',
-      criteria: 'Meets minimum role requirements (level 3-4)'
+      criteria: 'Meets minimum role requirements (level 3 to 3.5)'
     },
     {
       id: 'strength',
       label: 'Strength',
       dotClasses: 'w-4 h-4 rounded-full bg-primary',
-      criteria: 'Level >= 4, advanced mastery'
+      criteria: 'Level >= 3.5 in a skill the role requires'
     }
   ];
 
