@@ -85,6 +85,7 @@ export default function StatCard({
   previousValue, // calculation fallback
   color = 'indigo', // default color if not specified
   invertDelta = false,
+  valueDecimals = 1, // decimals of a numeric value (0 for counts)
   deltaDecimals = 1, // decimals of the change (0 for counts)
   sparklineData = null,
   suffix = '',
@@ -134,10 +135,10 @@ export default function StatCard({
       
       <div className="flex items-baseline gap-3">
         <p
-          key={typeof value === 'number' ? value.toFixed(1) : String(value)}
+          key={typeof value === 'number' ? value.toFixed(valueDecimals) : String(value)}
           className="text-4xl font-light tabular-nums text-slate-800 animate-value-pop"
         >
-          {typeof value === 'number' ? value.toFixed(1) : value}{suffix}
+          {typeof value === 'number' ? value.toFixed(valueDecimals) : value}{suffix}
         </p>
         <DeltaBadge 
           value={value}

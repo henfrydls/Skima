@@ -177,6 +177,20 @@ describe('Evolution Routes', () => {
         expect(res.body.insights.previousSupportCount).toBe(1);
       });
 
+      // Someone with gaps evaluated before the period and not since is in neither count:
+      // otherwise the arrow would turn green without anything having improved.
+      it('leaves out someone not evaluated during the period', async () => {
+        const { skill } = await seedEvolutionData({ nivel: 2, evaluatedAt: monthsAgo(1) });
+        const stale = await prisma.collaborator.create({ data: { nombre: 'Rosa', rol: 'Developer', isActive: true, joinedAt: new Date('2023-01-01') } });
+        await addSession(stale, skill, 1, monthsAgo(14));
+        await prisma.roleProfile.create({ data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) } });
+
+        const res = await request(app).get('/api/skills/evolution?range=12m');
+
+        expect(res.body.insights.supportCount).toBe(1);
+        expect(res.body.insights.previousSupportCount).toBeNull();
+      });
+
       it('is null when nobody was evaluated before the period', async () => {
         const { skill } = await seedEvolutionData({ nivel: 1, evaluatedAt: monthsAgo(1) });
         await prisma.roleProfile.create({ data: { rol: 'Developer', skills: JSON.stringify({ [skill.id]: 'C' }) } });

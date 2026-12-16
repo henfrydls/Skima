@@ -36,7 +36,7 @@ describe('ExecutiveKPIGrid', () => {
   it('displays critical gaps with correct value', () => {
     render(<ExecutiveKPIGrid metrics={mockMetrics} />);
 
-    expect(screen.getByText('12.0')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument(); // a count: no decimals
     expect(screen.getByText('Active critical gaps')).toBeInTheDocument();
   });
 
@@ -104,8 +104,8 @@ describe('ExecutiveKPIGrid', () => {
     // Team average increased by 0.3
     expect(screen.getByText('+0.3')).toBeInTheDocument();
 
-    // Critical gaps decreased by 3 (should be negative)
-    expect(screen.getByText('-3.0')).toBeInTheDocument();
+    // Critical gaps decreased by 3 (should be negative, a count: no decimals)
+    expect(screen.getByText('-3')).toBeInTheDocument();
   });
 
   it('passes sparkline data to cards when provided', () => {
@@ -193,9 +193,9 @@ describe('ExecutiveKPIGrid', () => {
 
     render(<ExecutiveKPIGrid metrics={decimalMetrics} />);
 
-    // Should round to 1 decimal place
+    // Should round to 1 decimal place; Talent Risk is a count, shown whole
     expect(screen.getByText('3.5')).toBeInTheDocument(); // 3.456 rounds to 3.5
-    expect(screen.getByText('12.8')).toBeInTheDocument(); // 12.789 rounds to 12.8
+    expect(screen.getByText('13')).toBeInTheDocument(); // 12.789 rounds to 13
     expect(screen.getByText('25.7%')).toBeInTheDocument(); // 25.678% rounds to 25.7%
     expect(screen.getByText('78.1%')).toBeInTheDocument(); // 78.123% rounds to 78.1%
   });

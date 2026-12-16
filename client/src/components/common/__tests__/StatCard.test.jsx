@@ -129,6 +129,13 @@ describe('StatCard', () => {
     expect(deltaElement).toBeInTheDocument();
   });
 
+  it('shows a count without decimals', () => {
+    render(<StatCard title="Talent Risk" value={17} previousValue={15} valueDecimals={0} deltaDecimals={0} icon={AlertTriangle} />);
+
+    expect(screen.getByText('17')).toBeInTheDocument();
+    expect(screen.getByText('+2')).toBeInTheDocument();
+  });
+
   // #205: a fall is drawn as a fall, even when it is good news.
   it('points the arrow down for a negative change, whatever the color', () => {
     const { container } = render(

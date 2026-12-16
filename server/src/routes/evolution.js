@@ -407,13 +407,16 @@ router.get('/', async (req, res) => {
       }
     }
 
-    // The same count at the start of the period (#205): for the same people, their
-    // latest evaluation before startDate, against today's role profile and skills.
-    // null when none of them had one, so there is nothing to compare with.
+    // The same count at the start of the period (#205), for the same people: those
+    // evaluated in the period, by their latest evaluation before startDate, against
+    // today's role profile and skills. Someone not evaluated in the period counts in
+    // neither figure. null when none of them had an earlier evaluation.
+    const evaluatedInPeriod = employees.filter((emp) => latestInRange.has(emp.id));
     const latestBefore = await latestSessions({ lt: startDate });
-    const previousSupportCount = latestBefore.size === 0
+    const comparable = evaluatedInPeriod.filter((emp) => latestBefore.has(emp.id));
+    const previousSupportCount = comparable.length === 0
       ? null
-      : employees.filter((emp) => criticalGapCount(emp, latestBefore.get(emp.id)) > 0).length;
+      : comparable.filter((emp) => criticalGapCount(emp, latestBefore.get(emp.id)) > 0).length;
 
     // Sort by number of critical gaps descending
     supportCases.sort((a, b) => b.criticalGaps - a.criticalGaps);

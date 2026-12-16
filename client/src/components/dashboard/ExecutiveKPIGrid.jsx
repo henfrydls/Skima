@@ -40,6 +40,8 @@ export default function ExecutiveKPIGrid({
         icon={AlertTriangle}
         color="rose"
         invertDelta={true} // Lower is better
+        valueDecimals={0} // a count
+        deltaDecimals={0}
         suffix=""
         helpContent="Critical skills (C) of each evaluated collaborator's role below the required level (< 3), including critical skills not rated yet. Archived skills do not count. Require immediate action."
       />
