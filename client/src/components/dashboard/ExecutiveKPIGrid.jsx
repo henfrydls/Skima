@@ -54,6 +54,8 @@ export default function ExecutiveKPIGrid({
         subtext="% skills at level 4-5"
         icon={Star}
         color="emerald"
+        valueDecimals={0} // already a rounded percentage
+        deltaDecimals={0}
         suffix="%"
         helpContent="Percentage of skills evaluated at expert level (4 or more). Indicates the proportion of competencies where the team has advanced mastery."
       />
@@ -66,6 +68,8 @@ export default function ExecutiveKPIGrid({
         subtext="% meeting minimum requirements"
         icon={Shield}
         color="primary"
+        valueDecimals={0} // already a rounded percentage
+        deltaDecimals={0}
         suffix="%"
         helpContent="Percentage of evaluated collaborators meeting all critical requirements of their role profile (level >= 3 in every skill marked C)."
         helpAlign="left"

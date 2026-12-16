@@ -43,14 +43,14 @@ describe('ExecutiveKPIGrid', () => {
   it('displays expert density with percentage suffix', () => {
     render(<ExecutiveKPIGrid metrics={mockMetrics} />);
 
-    expect(screen.getByText('25.5%')).toBeInTheDocument();
+    expect(screen.getByText('26%')).toBeInTheDocument();
     expect(screen.getByText('% skills at level 4-5')).toBeInTheDocument();
   });
 
   it('displays role coverage with percentage suffix', () => {
     render(<ExecutiveKPIGrid metrics={mockMetrics} />);
 
-    expect(screen.getByText('78.3%')).toBeInTheDocument();
+    expect(screen.getByText('78%')).toBeInTheDocument();
     expect(screen.getByText('% meeting minimum requirements')).toBeInTheDocument();
   });
 
@@ -69,7 +69,7 @@ describe('ExecutiveKPIGrid', () => {
 
     render(<ExecutiveKPIGrid metrics={metricsWithoutExpertDensity} />);
 
-    expect(screen.getByText('0.0%')).toBeInTheDocument();
+    expect(screen.getByText('0%')).toBeInTheDocument();
   });
 
   it('handles undefined roleCoverage gracefully', () => {
@@ -80,8 +80,8 @@ describe('ExecutiveKPIGrid', () => {
 
     render(<ExecutiveKPIGrid metrics={metricsWithoutRoleCoverage} />);
 
-    // Should show 0.0% for undefined roleCoverage
-    const percentages = screen.getAllByText(/0\.0%/);
+    // Should show 0% for undefined roleCoverage
+    const percentages = screen.getAllByText(/^0%$/);
     expect(percentages.length).toBeGreaterThan(0);
   });
 
@@ -196,8 +196,8 @@ describe('ExecutiveKPIGrid', () => {
     // Should round to 1 decimal place; Talent Risk is a count, shown whole
     expect(screen.getByText('3.5')).toBeInTheDocument(); // 3.456 rounds to 3.5
     expect(screen.getByText('13')).toBeInTheDocument(); // 12.789 rounds to 13
-    expect(screen.getByText('25.7%')).toBeInTheDocument(); // 25.678% rounds to 25.7%
-    expect(screen.getByText('78.1%')).toBeInTheDocument(); // 78.123% rounds to 78.1%
+    expect(screen.getByText('26%')).toBeInTheDocument(); // percentages show whole
+    expect(screen.getByText('78%')).toBeInTheDocument();
   });
 
   it('applies consistent spacing between cards', () => {
