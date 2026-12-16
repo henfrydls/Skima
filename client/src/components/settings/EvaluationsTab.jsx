@@ -313,13 +313,22 @@ function FrecuenciaSelector({ value, onChange, readOnly = false, hiddenOptions =
   );
 }
 
+/** The evaluations that have a level (0 included); the ones with only a frequency are left out. */
+function withLevels(evaluations = {}) {
+  return Object.fromEntries(Object.entries(evaluations).filter(([, e]) => typeof e?.nivel === 'number'));
+}
+
 // Skill Evaluation Row - WITH REACTIVE FIELD LOGIC
 function SkillRow({ skill, evaluation, criticidad, onChange, readOnly = false }) {
-  const nivel = evaluation?.nivel ?? 0;
+  // A skill with no level yet is "not evaluated"; 0 is a level of its own ("No Knowledge").
+  const hasLevel = typeof evaluation?.nivel === 'number';
+  const nivel = hasLevel ? evaluation.nivel : 0;
   const frecuencia = evaluation?.frecuencia ?? 'N';
   const effectiveCriticidad = criticidad || 'I';
   
-  const result = evaluarSkill(nivel, frecuencia, effectiveCriticidad);
+  const result = hasLevel
+    ? evaluarSkill(nivel, frecuencia, effectiveCriticidad)
+    : { estado: effectiveCriticidad === 'N' ? 'NOT APPLICABLE' : 'NOT EVALUATED' };
   const stateConfig = EVALUATION_STATES[result.estado] || EVALUATION_STATES['COMPETENT'];
   const isNA = effectiveCriticidad === 'N';
 
@@ -342,14 +351,9 @@ function SkillRow({ skill, evaluation, criticidad, onChange, readOnly = false })
   // REACTIVE onChange: Auto-adjust values based on business rules
   const handleFieldChange = (field, value) => {
     if (field === 'frecuencia') {
-      if (value === 'N') {
-        // Rule: "Nunca es Irrelevante" - Auto-set criticidad to N/A
-        // But since criticidad comes from role profile, we just track it
-        // The UI should show a warning instead
-        onChange({ nivel, frecuencia: value });
-      } else {
-        onChange({ nivel, frecuencia: value });
-      }
+      // Choosing only a frequency does not set a level: a skill without one stays
+      // "not evaluated" instead of being saved at 0.
+      onChange({ nivel: hasLevel ? nivel : undefined, frecuencia: value });
     } else if (field === 'nivel') {
       onChange({ nivel: value, frecuencia });
     }
@@ -853,7 +857,8 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
           collaboratorId: selectedCollaborator,
           evaluatedBy: 'Admin',
           notes: null,
-          skills: evaluations
+          // Only skills with a level: a frequency alone is not an evaluation.
+          skills: withLevels(evaluations)
         })
       });
       
@@ -941,7 +946,8 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
 
   // Summary stats over the skills the role requires (C, I or D), evaluated or not, so a
   // skill never evaluated counts as "Not Evaluated" (#161). A critical gap is a critical
-  // skill evaluated below the required level.
+  // skill evaluated below the required level; 0 ("No Knowledge") is a level, so a
+  // critical skill at 0 is a gap and only a skill with no level is "Not Evaluated".
   const stats = useMemo(() => {
     let critical = 0, strengths = 0, underutilized = 0, pending = 0, total = 0;
 
@@ -950,11 +956,11 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
       if (crit === 'N') return;
       total++;
       const eval_ = evaluations[skill.id];
-      const nivel = eval_?.nivel || 0;
-      if (nivel <= 0) {
+      if (typeof eval_?.nivel !== 'number') {
         pending++;
         return;
       }
+      const nivel = eval_.nivel;
       if (crit === 'C' && nivel < CRITICAL_REQUIRED_LEVEL) critical++;
       const result = evaluarSkill(nivel, eval_.frecuencia || 'N', crit);
       if (result.estado.includes('STRENGTH')) strengths++;

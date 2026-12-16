@@ -215,6 +215,19 @@ describe('Evaluation endpoints', () => {
       expect(session.assessments[0].skillId).toBe(2);
     });
 
+    // A frequency without a level is not an evaluation: no row at level 0.
+    it('skips a skill sent without a level', async () => {
+      const res = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 3, frecuencia: 'D' }, 2: { frecuencia: 'S' } } });
+
+      const session = await prisma.evaluationSession.findUnique({
+        where: { uuid: res.body.uuid },
+        include: { assessments: true },
+      });
+      expect(session.assessments.map((a) => a.skillId)).toEqual([1]);
+    });
+
     it('records a role-change note when the role differs from the last session', async () => {
       // Prior session captured the collaborator as a 'Junior'
       await prisma.evaluationSession.create({

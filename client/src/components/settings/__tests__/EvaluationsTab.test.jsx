@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import EvaluationsTab from '../EvaluationsTab';
 
@@ -8,7 +9,7 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ getHeaders: () => ({}) }),
+  useAuth: () => ({ getHeaders: () => ({}), authFetch: (...args) => globalThis.fetch(...args) }),
 }));
 
 vi.mock('../../../lib/apiBase', () => ({ API_BASE: '' }));
@@ -99,5 +100,41 @@ describe('EvaluationsTab', () => {
     render(<EvaluationsTab initialContext={{ collaboratorId: 1, view: 'edit' }} isActive />);
 
     await stat('Critical Gaps', '1');
+  });
+
+  // 0 is a level ("No Knowledge"): a critical skill at 0 is a gap, not "Not Evaluated".
+  it('counts a critical skill at 0 as a critical gap, not as Not Evaluated', async () => {
+    withData({
+      collaborators: [{ ...data.collaborators[0], skills: { 10: { nivel: 0, frecuencia: 'D' }, 11: { nivel: 3, frecuencia: 'S' } } }],
+    });
+    render(<EvaluationsTab initialContext={{ collaboratorId: 1, view: 'edit' }} isActive />);
+
+    await stat('Critical Gaps', '1');
+    await stat('Not Evaluated', '0');
+  });
+
+  it('does not save a level of 0 when only the frequency of an unrated skill is chosen', async () => {
+    withData({
+      skills: [...data.skills, { id: 12, nombre: 'Docker', categoriaId: 1, categoria: 1, isActive: true }],
+      categories: data.categories,
+      roleProfiles: { Developer: { 10: 'C', 11: 'I', 12: 'D' } },
+    });
+    const user = userEvent.setup();
+    render(<EvaluationsTab initialContext={{ collaboratorId: 1, view: 'edit' }} isActive />);
+
+    await stat('Not Evaluated', '1');
+    const row = screen.getByText('Docker').closest('.grid');
+    await user.click(within(row).getByRole('button', { name: /Not Used/ }));
+    await user.click(within(row).getByRole('button', { name: /Daily/ }));
+
+    // Still not evaluated: the frequency did not set a level.
+    await stat('Not Evaluated', '1');
+    await user.click(screen.getByRole('button', { name: /Save Evaluation/ }));
+
+    await waitFor(() => {
+      const post = globalThis.fetch.mock.calls.find(([url, opts]) => url.includes('/api/evaluations') && opts?.method === 'POST');
+      expect(post).toBeDefined();
+      expect(Object.keys(JSON.parse(post[1].body).skills).sort()).toEqual(['10', '11']);
+    });
   });
 });
