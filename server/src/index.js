@@ -1602,8 +1602,8 @@ export function createApp() {
           const validFrecuencias = ['D', 'S', 'M', 'T', 'N'];
 
           for (const [skillId, data] of Object.entries(skills)) {
-            // Validate
-            if (data.nivel < 0 || data.nivel > 5) {
+            // Validate: a level is required (a frequency alone is not an evaluation)
+            if (typeof data?.nivel !== 'number' || data.nivel < 0 || data.nivel > 5) {
               continue; // Skip invalid
             }
             if (!validFrecuencias.includes(data.frecuencia)) {

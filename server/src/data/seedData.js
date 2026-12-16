@@ -247,9 +247,11 @@ export const generateSkillSet = (baseLevel, options = {}) => {
   return skills;
 };
 
-export const zeroCategorySkills = (skills, categorySkillIds) => {
+// A category this person was never evaluated on: its skills get no row at all. A row
+// with level 0 would read as a chosen "No Knowledge" level, not as "not evaluated".
+export const omitCategorySkills = (skills, categorySkillIds) => {
   categorySkillIds.forEach(skillId => {
-    skills[skillId] = { nivel: 0, frecuencia: 'N', criticidad: 'N' };
+    delete skills[skillId];
   });
   return skills;
 };
@@ -272,11 +274,11 @@ export const generateSnapshots = () => {
   const poProfile = getRoleProfile('Product Owner');
   ['2024-03-31', '2024-06-30', '2024-09-30', '2024-12-31', '2025-02-28', '2025-04-30', '2025-06-30', '2025-08-31', '2025-10-31'].forEach(date => {
     const skills = generateSkillSet(4.2, { roleProfile: uxProfile, highSkills: [1, 2, 4, 36] });
-    zeroCategorySkills(skills, SKILL_IDS.TECHNICAL);
+    omitCategorySkills(skills, SKILL_IDS.TECHNICAL);
     snapshots.push({ collaboratorId: 202, date, rol: 'UX Designer', skills });
   });
   const anaPoSkills = generateSkillSet(3.0, { roleProfile: poProfile, highSkills: [34, 31, 29] });
-  zeroCategorySkills(anaPoSkills, SKILL_IDS.TECHNICAL);
+  omitCategorySkills(anaPoSkills, SKILL_IDS.TECHNICAL);
   snapshots.push({ collaboratorId: 202, date: '2025-12-31', rol: 'Product Owner', rolChanged: true, skills: anaPoSkills });
 
   // 3. ROBERTO - Only 2024 (resigned Jan 2025)
@@ -305,7 +307,7 @@ export const generateSnapshots = () => {
     const skills = generateSkillSet(3.0, { roleProfile: innovationProfile, includeLegacy: true });
     skills[97] = { nivel: 5.0, frecuencia: 'D', criticidad: 'C' };
     skills[98] = { nivel: 4.8, frecuencia: 'D', criticidad: 'C' };
-    zeroCategorySkills(skills, SKILL_IDS.DELIVERY);
+    omitCategorySkills(skills, SKILL_IDS.DELIVERY);
     snapshots.push({ collaboratorId: 207, date, rol: 'Innovation Specialist', skills });
   });
 
@@ -325,7 +327,7 @@ export const generateSnapshots = () => {
     const skills = generateSkillSet(carmenTrend[idx], { roleProfile: frontendProfile, highSkills: [10, 36, 40] });
     skills[14] = { nivel: 1.2, frecuencia: 'D', criticidad: 'C' };
     skills[11] = { nivel: 1.6, frecuencia: 'S', criticidad: 'C' };
-    zeroCategorySkills(skills, SKILL_IDS.EMERGING);
+    omitCategorySkills(skills, SKILL_IDS.EMERGING);
     snapshots.push({ collaboratorId: 209, date, rol: 'Frontend Developer', skills });
   });
 
@@ -333,7 +335,7 @@ export const generateSnapshots = () => {
   const carlosTrend = [2.8, 3.0, 3.2, 3.4, 3.5, 3.7, 3.8, 4.0, 4.1, 4.3];
   SNAPSHOT_DATES.forEach((date, idx) => {
     const skills = generateSkillSet(carlosTrend[idx], { roleProfile: uxProfile, highSkills: [1, 2, 4, 36] });
-    zeroCategorySkills(skills, SKILL_IDS.EMERGING);
+    omitCategorySkills(skills, SKILL_IDS.EMERGING);
     snapshots.push({ collaboratorId: 210, date, rol: 'UX Designer', skills });
   });
 
@@ -354,7 +356,7 @@ export const generateSnapshots = () => {
       skills[1] = { nivel: 4.5, frecuencia: 'D', criticidad: 'C' };
       skills[2] = { nivel: 4.2, frecuencia: 'D', criticidad: 'C' };
     }
-    zeroCategorySkills(skills, SKILL_IDS.INNOVATION);
+    omitCategorySkills(skills, SKILL_IDS.INNOVATION);
     snapshots.push({ collaboratorId: 211, date: t.date, rol: 'UX Designer', skills });
   });
 
