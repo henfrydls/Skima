@@ -4,7 +4,10 @@
  * Business logic functions for the Executive Dashboard.
  * Includes: metric calculations, gap prioritization, insight detection.
  */
-import { evaluarSkill, SKILL_THRESHOLDS, CRITICAL_REQUIRED_LEVEL, weightedLevel } from './skillsLogic';
+import { evaluarSkill, SKILL_THRESHOLDS, CRITICAL_REQUIRED_LEVEL, weightedLevel, hasLevel } from './skillsLogic';
+
+// A level that counts in team figures: recorded (0 included) on a skill the role requires.
+const countsInFigures = (skillData) => !!skillData && hasLevel(skillData.nivel) && skillData.criticidad !== 'N';
 
 // ============================================
 // WEIGHTS & CONSTANTS
@@ -228,7 +231,7 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
 
   // Team average: the mean of each evaluated person's average level, weighted by
   // importance in their role (weightedLevel, the formula used across the app). A person
-  // with no level in a required skill has no average and is left out of the mean.
+  // with no recorded level in any required skill has no average and is left out.
   const personAverages = activeCollaborators
     .map(c => weightedLevel(Object.values(c.skills)))
     .filter(avg => avg !== null);
@@ -244,7 +247,7 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
     let count = 0;
     activeCollaborators.forEach(c => {
       catSkillIds.forEach(skillId => {
-        if (c.skills?.[skillId]) {
+        if (countsInFigures(c.skills?.[skillId])) {
           sum += c.skills[skillId].nivel;
           count++;
         }
@@ -274,7 +277,7 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
 
   activeCollaborators.forEach(collab => {
     Object.values(collab.skills).forEach(skillData => {
-      if (skillData.nivel > 0) {
+      if (countsInFigures(skillData)) {
         totalSkillAssessments++;
 
         // Count expert-level skills (nivel >= 4)
@@ -352,7 +355,7 @@ export function calculateDistributionByCategory(collaborators, skills, categorie
         const skillData = collab.skills[skillId];
         
         // Only evaluate if there is actual data
-        if (skillData && skillData.nivel > 0) {
+        if (countsInFigures(skillData)) {
           total++;
           
           // 2. Weighted Logic Verification (Uses evaluarSkill)

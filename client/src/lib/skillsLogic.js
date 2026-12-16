@@ -144,9 +144,12 @@ export const evaluarSkill = (nivel, frecuencia, criticidad) => {
 /** Importance of a skill in the role: critical 3, important 2, desirable 1. N/A does not count. */
 export const IMPORTANCE_WEIGHTS = { C: 3, I: 2, D: 1 };
 
+/** True when a level was recorded. 0 ("No Knowledge") is a level; null, undefined or a negative value is not. */
+export const hasLevel = (nivel) => typeof nivel === 'number' && Number.isFinite(nivel) && nivel >= 0;
+
 /**
  * A person's average level, weighted by each skill's importance in their role. Skills
- * marked N/A and skills without a level do not count. The server's averages.js uses
+ * marked N/A and skills without a level do not count; a level of 0 does. The server's averages.js uses
  * the same formula for /api/data and Evolution.
  *
  * @param {Iterable<{ nivel: number, criticidad: string }>} entries
@@ -157,7 +160,7 @@ export const weightedLevel = (entries = []) => {
   let weight = 0;
   for (const { nivel, criticidad } of entries) {
     const w = IMPORTANCE_WEIGHTS[criticidad] || 0;
-    if (!w || !(nivel > 0)) continue;
+    if (!w || !hasLevel(nivel)) continue;
     sum += nivel * w;
     weight += w;
   }
@@ -199,7 +202,7 @@ export const categoryAveragesForRole = (levels = {}, skills = [], categories = [
     const values = skills
       .filter(s => s.categoria === cat.id && (roleProfile[s.id] || 'N') !== 'N')
       .map(s => levels[s.id]?.nivel)
-      .filter(n => n > 0);
+      .filter(hasLevel);
     result[cat.abrev] = values.length > 0 ? values.reduce((sum, n) => sum + n, 0) / values.length : 0;
   });
   return result;
@@ -343,12 +346,8 @@ export const calculateCategoryAverages = (skills = {}, skillsList = [], categori
   
   // Aggregate skills by category
   Object.entries(skills).forEach(([skillId, data]) => {
-    if (!data.nivel || data.nivel <= 0) return;
-    
-    // Check if relevant for profile? Existing logic in TeamMatrixPage filters this?
-    // The previous implementation here didn't filter by criticality, just aggregated what is evaluated.
-    // TeamMatrixPage passed `roleProfile` to a DIFFERENT `calculateCategoryAverages` internal helper.
-    // This export was for general use. We'll keep it as is: aggregate all evaluated skills.
+    // Any recorded level counts, 0 included; skills not applicable to the role do not.
+    if (!hasLevel(data.nivel) || data.criticidad === 'N') return;
     
     const skill = skillsList.find(s => s.id === parseInt(skillId));
     if (!skill) return;

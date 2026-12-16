@@ -426,7 +426,7 @@ function CategoryAccordion({ category, skills, evaluations, roleProfile, onEvalu
     let count = 0;
     relevantSkills.forEach(skill => {
       const eval_ = evaluations[skill.id];
-      if (eval_?.nivel && eval_.nivel > 0) {
+      if (typeof eval_?.nivel === 'number') {
         total += eval_.nivel;
         count++;
       }

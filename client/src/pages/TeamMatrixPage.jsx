@@ -16,7 +16,8 @@ import {
   buildPreviousSnapshot,
   categoryAveragesForRole,
   SKILL_THRESHOLDS,
-  getSkillLevelStatus
+  getSkillLevelStatus,
+  hasLevel
 } from '../lib/skillsLogic';
 
 // Helper: get status color (uses centralized thresholds)
@@ -323,7 +324,7 @@ export default function TeamMatrixPage() {
           // Strict filtering: Only count if relevant for the role
           const isRelevant = (profile[skillId] || 'N') !== 'N';
           
-          if (isRelevant && col.skills[skillId] && col.skills[skillId].nivel > 0) {
+          if (isRelevant && hasLevel(col.skills[skillId]?.nivel)) {
             total += col.skills[skillId].nivel;
             count++;
           }

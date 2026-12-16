@@ -11,6 +11,8 @@ import {
   identifyStrengths,
   calculateCategoryAverages,
   categoryAveragesForRole,
+  weightedLevel,
+  hasLevel,
   getTrendColor,
   calculateDelta,
 } from './skillsLogic';
@@ -381,14 +383,15 @@ describe('calculateSessionAverage', () => {
     expect(calculateSessionAverage(assessments)).toBe(3.7);
   });
 
-  it('should ignore assessments with nivel 0', () => {
+  // 0 ("No Knowledge") is a level, not a missing one.
+  it('counts assessments with nivel 0', () => {
     const assessments = [
       { skillId: 1, nivel: 4 },
       { skillId: 2, nivel: 0 },
       { skillId: 3, nivel: 2 },
     ];
-    // Only 4 and 2 count: (4 + 2) / 2 = 3.0
-    expect(calculateSessionAverage(assessments)).toBe(3);
+    // (4 + 0 + 2) / 3 = 2.0
+    expect(calculateSessionAverage(assessments)).toBe(2);
   });
 
   it('should ignore assessments with null/undefined nivel', () => {
@@ -484,6 +487,49 @@ describe('calculateSessionAverage', () => {
 // ============================================
 // calculateSparkline
 // ============================================
+
+// 0 ("No Knowledge") is a level and counts; a skill with no level does not.
+describe('weightedLevel', () => {
+  it('counts a level of 0 with its weight', () => {
+    // (0×3 + 4×1) / 4 = 1
+    expect(weightedLevel([{ nivel: 0, criticidad: 'C' }, { nivel: 4, criticidad: 'D' }])).toBe(1);
+  });
+
+  it('leaves out skills with no level and skills marked N/A', () => {
+    expect(weightedLevel([
+      { nivel: 4, criticidad: 'D' },
+      { nivel: undefined, criticidad: 'C' },
+      { nivel: null, criticidad: 'I' },
+      { nivel: 0, criticidad: 'N' },
+    ])).toBe(4);
+  });
+
+  it('returns 0 for a person whose only levels are 0, and null with no level at all', () => {
+    expect(weightedLevel([{ nivel: 0, criticidad: 'I' }])).toBe(0);
+    expect(weightedLevel([{ nivel: undefined, criticidad: 'I' }])).toBeNull();
+  });
+});
+
+describe('hasLevel', () => {
+  it('accepts 0 and rejects missing or negative values', () => {
+    expect(hasLevel(0)).toBe(true);
+    expect(hasLevel(3.5)).toBe(true);
+    expect(hasLevel(undefined)).toBe(false);
+    expect(hasLevel(null)).toBe(false);
+    expect(hasLevel(-1)).toBe(false);
+    expect(hasLevel(NaN)).toBe(false);
+  });
+});
+
+describe('categoryAveragesForRole with a level of 0', () => {
+  it('counts 0 and skips a required skill with no level', () => {
+    const skillsList = [{ id: 1, categoria: 1 }, { id: 2, categoria: 1 }, { id: 3, categoria: 1 }];
+    const cats = [{ id: 1, abrev: 'T' }];
+    const profile = { 1: 'C', 2: 'I', 3: 'D' };
+    // (4 + 0) / 2 = 2; skill 3 has no level
+    expect(categoryAveragesForRole({ 1: { nivel: 4 }, 2: { nivel: 0 } }, skillsList, cats, profile)).toEqual({ T: 2 });
+  });
+});
 
 describe('calculateSparkline', () => {
   it('should return empty points and neutral trend for empty sessions', () => {
@@ -856,15 +902,17 @@ describe('calculateCategoryAverages', () => {
     expect(result['Technical']).toBe(3.5);
   });
 
-  it('should skip skills with nivel 0 or null', () => {
+  it('counts nivel 0 and skips skills with no level or marked N/A', () => {
     const skills = {
       '1': { nivel: 4 },
       '2': { nivel: 0 },
       '3': { nivel: null },
+      '4': { nivel: 5, criticidad: 'N' },
     };
     const result = calculateCategoryAverages(skills, skillsList, categories);
-    expect(result['Technical']).toBe(4); // Only skillId 1 counts
+    expect(result['Technical']).toBe(2); // (4 + 0) / 2
     expect(result).not.toHaveProperty('Soft Skills'); // nivel null -> skipped
+    expect(result).not.toHaveProperty('DevOps'); // N/A -> skipped
   });
 
   it('should skip skills with negative nivel', () => {

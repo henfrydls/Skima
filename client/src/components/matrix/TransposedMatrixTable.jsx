@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
-import { evaluarSkill } from '../../lib/skillsLogic';
+import { evaluarSkill, hasLevel } from '../../lib/skillsLogic';
 import SmartTooltip from '../common/SmartTooltip';
 
 /**
@@ -242,7 +242,7 @@ export default function TransposedMatrixTable({
                                 hover:scale-110 active:scale-95
                               `}
                             >
-                              {nivel > 0 ? nivel.toFixed(1) : '—'}
+                              {hasLevel(skillData?.nivel) ? nivel.toFixed(1) : '—'}
                             </div>
                             
                             {/* Critical Gap Badge */}
