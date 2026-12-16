@@ -22,6 +22,17 @@ import { listen, listenHost } from './listenHost.js';
 // Re-export prisma for any routes that still import from index
 export { prisma };
 
+/**
+ * A collaborator's current levels: the latest evaluation's rows, plus the current row
+ * (which every evaluation updates) of each skill that evaluation lacks, such as one
+ * saved partially by 1.5.x. Without an evaluation, the current rows alone (#153).
+ */
+function currentLevelRows(latestSessionRows, currentRows) {
+  if (!latestSessionRows) return currentRows;
+  const inSession = new Set(latestSessionRows.map((a) => a.skillId));
+  return [...latestSessionRows, ...currentRows.filter((a) => !inSession.has(a.skillId))];
+}
+
 export function createApp() {
   const app = express();
 
@@ -421,7 +432,10 @@ export function createApp() {
           ? col.evaluationSessions[0] 
           : null;
         
-        const sourceAssessments = latestSession ? latestSession.assessments : col.assessments;
+        // A skill missing from the latest session (one saved partially by 1.5.x, say)
+        // keeps its last known level: the current row, which every evaluation updates
+        // (#153).
+        const sourceAssessments = currentLevelRows(latestSession?.assessments, col.assessments);
         
         sourceAssessments.forEach(a => {
           // Only process ACTIVE skills
@@ -1334,19 +1348,33 @@ export function createApp() {
   // COLLABORATOR SKILLS (EVALUATIONS) ENDPOINTS
   // ============================================================
 
-  // GET /api/collaborators/:id/skills - Get collaborator's current evaluations
+  // GET /api/collaborators/:id/skills - The collaborator's current levels, as /api/data
+  // gives them: the latest evaluation, completed with the last known level of each
+  // skill it lacks. Archived skills are left out.
   app.get('/api/collaborators/:id/skills', async (req, res) => {
     try {
-      const collaboratorId = parseInt(req.params.id);
-      
-      const assessments = await prisma.assessment.findMany({
-        where: { collaboratorId, snapshotId: null, evaluationSessionId: null }
-      });
+      const collaboratorId = parseInt(req.params.id, 10);
+      if (isNaN(collaboratorId)) return res.status(400).json({ message: 'Invalid ID' });
+
+      const [latestSession, currentRows, activeSkills] = await Promise.all([
+        prisma.evaluationSession.findFirst({
+          where: { collaboratorId },
+          orderBy: { evaluatedAt: 'desc' },
+          include: { assessments: true }
+        }),
+        prisma.assessment.findMany({
+          where: { collaboratorId, snapshotId: null, evaluationSessionId: null }
+        }),
+        prisma.skill.findMany({ where: { isActive: true }, select: { id: true } })
+      ]);
+      const activeSkillIds = new Set(activeSkills.map((s) => s.id));
 
       // Transform to { "1": { nivel: 3, frecuencia: "D" }, ... }
       const result = {};
-      assessments.forEach(a => {
-        result[a.skillId] = { nivel: a.nivel, frecuencia: a.frecuencia };
+      currentLevelRows(latestSession?.assessments, currentRows).forEach(a => {
+        if (activeSkillIds.has(a.skillId)) {
+          result[a.skillId] = { nivel: a.nivel, frecuencia: a.frecuencia };
+        }
       });
 
       res.json(result);
@@ -1356,82 +1384,10 @@ export function createApp() {
     }
   });
 
-  // PUT /api/collaborators/:id/skills - Save collaborator evaluations
-  app.put('/api/collaborators/:id/skills', authMiddleware, async (req, res) => {
-    try {
-      const collaboratorId = parseInt(req.params.id);
-      const skills = req.body; // { "1": { nivel: 3, frecuencia: "D" }, ... }
-
-      // Get collaborator and their role profile
-      const collab = await prisma.collaborator.findUnique({ where: { id: collaboratorId } });
-      if (!collab) {
-        return res.status(404).json({ message: 'Collaborator not found' });
-      }
-
-      const roleProfile = await prisma.roleProfile.findUnique({ where: { rol: collab.rol } });
-      const profileSkills = roleProfile 
-        ? (readProfileSkills(roleProfile.skills))
-        : {};
-
-      // Validate and upsert each assessment
-      const validFrecuencias = ['D', 'S', 'M', 'T', 'N'];
-      for (const [skillId, data] of Object.entries(skills)) {
-        // Validate nivel (0-5)
-        if (data.nivel < 0 || data.nivel > 5) {
-          return res.status(400).json({ message: `Invalid level for skill ${skillId}: ${data.nivel}. Must be 0-5` });
-        }
-        // Validate frecuencia
-        if (!validFrecuencias.includes(data.frecuencia)) {
-          return res.status(400).json({ message: `Invalid frequency: ${data.frecuencia}. Must be D, S, M, T, or N` });
-        }
-
-        const criticidad = profileSkills[skillId] || 'N';
-
-        // Can't use upsert with null in composite key, so use findFirst + update/create.
-        // evaluationSessionId: null, or this would rewrite a past evaluation's row.
-        const existingAssessment = await prisma.assessment.findFirst({
-          where: {
-            collaboratorId,
-            skillId: parseInt(skillId),
-            snapshotId: null,
-            evaluationSessionId: null
-          }
-        });
-
-        if (existingAssessment) {
-          await prisma.assessment.update({
-            where: { id: existingAssessment.id },
-            data: {
-              nivel: data.nivel,
-              frecuencia: data.frecuencia,
-              criticidad
-            }
-          });
-        } else {
-          await prisma.assessment.create({
-            data: {
-              collaboratorId,
-              skillId: parseInt(skillId),
-              nivel: data.nivel,
-              frecuencia: data.frecuencia,
-              criticidad,
-              snapshotId: null
-            }
-          });
-        }
-      }
-
-      // Update lastEvaluated timestamp
-      await prisma.collaborator.update({
-        where: { id: collaboratorId },
-        data: { lastEvaluated: new Date() }
-      });
-
-      res.json({ success: true, message: 'Evaluations saved' });
-    } catch (error) {
-      console.error('[API] PUT /api/collaborators/:id/skills failed:', error);
-      res.status(500).json({ message: 'Error saving evaluations' });
-    }
+  // PUT /api/collaborators/:id/skills - Retired: it wrote levels that nothing showed once
+  // a person had an evaluation. Evaluations are saved with POST /api/evaluations (#153).
+  app.put('/api/collaborators/:id/skills', authMiddleware, (req, res) => {
+    res.status(410).json({ message: 'This endpoint was removed. Save an evaluation with POST /api/evaluations.' });
   });
 
   // PUT /api/collaborators/:id - Update collaborator
@@ -1566,6 +1522,11 @@ export function createApp() {
       if (!collab) {
         return res.status(404).json({ message: 'Collaborator not found' });
       }
+      // The form has no current levels for an archived person, so a session saved for
+      // them would be partial (#153).
+      if (collab.isActive === false) {
+        return res.status(409).json({ message: 'Archived collaborators cannot be evaluated. Restore them first.' });
+      }
 
       // Get role profile for criticidad
       const roleProfile = await prisma.roleProfile.findUnique({ where: { rol: collab.rol } });
@@ -1661,6 +1622,29 @@ export function createApp() {
           }
         }
 
+        // Archived skills are not in the form. Carry their last known level into this
+        // session, so the latest session stays complete and the level is still there
+        // if the skill is restored (#153).
+        const submitted = new Set(Object.keys(skills || {}).map((id) => parseInt(id, 10)));
+        const archivedSkills = await tx.skill.findMany({ where: { isActive: false }, select: { id: true } });
+        for (const { id: skillId } of archivedSkills) {
+          if (submitted.has(skillId)) continue;
+          const current = await tx.assessment.findFirst({
+            where: { collaboratorId, skillId, snapshotId: null, evaluationSessionId: null }
+          });
+          if (!current) continue;
+          await tx.assessment.create({
+            data: {
+              collaboratorId,
+              skillId,
+              nivel: current.nivel,
+              frecuencia: current.frecuencia,
+              criticidad: profileSkills[String(skillId)] || 'N',
+              evaluationSessionId: newSession.id
+            }
+          });
+        }
+
         // Update lastEvaluated
         await tx.collaborator.update({
           where: { id: collaboratorId },
@@ -1695,8 +1679,30 @@ export function createApp() {
       // All or nothing, and "last evaluated" moves back to the latest evaluation left
       // (or none) instead of pointing at the deleted one (#164).
       await prisma.$transaction(async (tx) => {
+        const deletedRows = await tx.assessment.findMany({ where: { evaluationSessionId: session.id } });
         await tx.assessment.deleteMany({ where: { evaluationSessionId: session.id } });
         await tx.evaluationSession.delete({ where: { id: session.id } });
+        // The current level of each skill in the deleted evaluation goes back to the
+        // newest evaluation left that has it, or is removed if none does, so nothing
+        // reads the deleted levels (#153).
+        for (const { skillId } of deletedRows) {
+          const where = { collaboratorId: session.collaboratorId, skillId, snapshotId: null, evaluationSessionId: null };
+          const newest = await tx.assessment.findFirst({
+            where: { collaboratorId: session.collaboratorId, skillId, evaluationSessionId: { not: null } },
+            orderBy: { evaluationSession: { evaluatedAt: 'desc' } },
+          });
+          if (!newest) {
+            await tx.assessment.deleteMany({ where });
+            continue;
+          }
+          const level = { nivel: newest.nivel, frecuencia: newest.frecuencia, criticidad: newest.criticidad };
+          const current = await tx.assessment.findFirst({ where });
+          if (current) {
+            await tx.assessment.update({ where: { id: current.id }, data: level });
+          } else {
+            await tx.assessment.create({ data: { collaboratorId: session.collaboratorId, skillId, snapshotId: null, ...level } });
+          }
+        }
         const latest = await tx.evaluationSession.findFirst({
           where: { collaboratorId: session.collaboratorId },
           orderBy: { evaluatedAt: 'desc' },

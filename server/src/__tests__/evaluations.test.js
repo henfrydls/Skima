@@ -4,7 +4,7 @@ import { createApp, prisma } from '../index.js';
 
 // Characterization tests for the evaluation endpoints. These lock in the
 // CURRENT correct behavior of the highest-risk write paths in index.js
-// (PUT /collaborators/:id/skills, POST/GET/DELETE /evaluations) so that the
+// (GET/PUT /collaborators/:id/skills, POST/GET/DELETE /evaluations) so that the
 // Prisma 6->7 migration and the demo-mode hardening can't silently regress
 // them. Auth is open in tests (no admin password configured).
 
@@ -31,80 +31,65 @@ describe('Evaluation endpoints', () => {
     });
   });
 
+  // #153: the PUT wrote levels nothing showed once a person had an evaluation.
   describe('PUT /api/collaborators/:id/skills', () => {
-    it('saves a new current assessment and returns success', async () => {
+    it('is retired with 410 and points to POST /api/evaluations', async () => {
       const res = await request(app)
         .put(`/api/collaborators/${collab.id}/skills`)
         .send({ 1: { nivel: 3, frecuencia: 'D' } });
 
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
+      expect(res.status).toBe(410);
+      expect(res.body.message).toMatch('POST /api/evaluations');
+      expect(await prisma.assessment.count()).toBe(0);
+    });
+  });
 
-      const assessments = await prisma.assessment.findMany({
-        where: { collaboratorId: collab.id, snapshotId: null },
+  describe('GET /api/collaborators/:id/skills', () => {
+    it('returns the latest evaluation, not a stale current row', async () => {
+      await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' } } });
+      await prisma.assessment.updateMany({
+        where: { collaboratorId: collab.id, evaluationSessionId: null },
+        data: { nivel: 1 },
       });
-      expect(assessments.length).toBe(1);
-      expect(assessments[0].nivel).toBe(3);
-      expect(assessments[0].frecuencia).toBe('D');
-      // criticidad pulled from the role profile
-      expect(assessments[0].criticidad).toBe('C');
+
+      const res = await request(app).get(`/api/collaborators/${collab.id}/skills`);
+
+      expect(res.body).toEqual({ 1: { nivel: 4, frecuencia: 'D' } });
     });
 
-    it("defaults criticidad to 'N' when the skill is not in the role profile", async () => {
+    it('leaves archived skills out', async () => {
       await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 2: { nivel: 2, frecuencia: 'S' } });
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' }, 2: { nivel: 3, frecuencia: 'S' } } });
+      await prisma.skill.update({ where: { id: 2 }, data: { isActive: false } });
 
-      const a = await prisma.assessment.findFirst({
-        where: { collaboratorId: collab.id, skillId: 2, snapshotId: null },
+      const res = await request(app).get(`/api/collaborators/${collab.id}/skills`);
+
+      expect(Object.keys(res.body)).toEqual(['1']);
+    });
+  });
+
+  // #153: 1.5.x could save a partial evaluation; the form starts from /api/data.
+  describe('GET /api/data current levels', () => {
+    it('completes a partial latest evaluation with the last known level of each skill', async () => {
+      await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 2, frecuencia: 'D' }, 2: { nivel: 3, frecuencia: 'S' } } });
+      // A later session with only skill 1, as 1.5.x saved them.
+      const partial = await prisma.evaluationSession.create({
+        data: { collaboratorId: collab.id, evaluatedAt: new Date(Date.now() + 60_000) },
       });
-      expect(a.criticidad).toBe('N');
-    });
-
-    it('updates an existing current assessment instead of duplicating', async () => {
-      await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 1: { nivel: 2, frecuencia: 'D' } });
-      await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 1: { nivel: 4, frecuencia: 'S' } });
-
-      const assessments = await prisma.assessment.findMany({
-        where: { collaboratorId: collab.id, skillId: 1, snapshotId: null },
+      await prisma.assessment.create({
+        data: { collaboratorId: collab.id, skillId: 1, nivel: 4, frecuencia: 'D', criticidad: 'C', evaluationSessionId: partial.id },
       });
-      expect(assessments.length).toBe(1);
-      expect(assessments[0].nivel).toBe(4);
-      expect(assessments[0].frecuencia).toBe('S');
-    });
 
-    it('returns 404 for a nonexistent collaborator', async () => {
-      const res = await request(app)
-        .put('/api/collaborators/99999/skills')
-        .send({ 1: { nivel: 3, frecuencia: 'D' } });
-      expect(res.status).toBe(404);
-    });
+      const res = await request(app).get('/api/data');
+      const ana = res.body.collaborators.find((c) => c.id === collab.id);
 
-    it('returns 400 for a level out of the 0-5 range', async () => {
-      const res = await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 1: { nivel: 6, frecuencia: 'D' } });
-      expect(res.status).toBe(400);
-    });
-
-    it('returns 400 for an invalid frequency', async () => {
-      const res = await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 1: { nivel: 3, frecuencia: 'X' } });
-      expect(res.status).toBe(400);
-    });
-
-    it('stamps lastEvaluated on the collaborator', async () => {
-      expect(collab.lastEvaluated).toBeNull();
-      await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 1: { nivel: 3, frecuencia: 'D' } });
-      const after = await prisma.collaborator.findUnique({ where: { id: collab.id } });
-      expect(after.lastEvaluated).not.toBeNull();
+      expect(ana.skills['1'].nivel).toBe(4);
+      expect(ana.skills['2'].nivel).toBe(3);
     });
   });
 
@@ -163,17 +148,34 @@ describe('Evaluation endpoints', () => {
       expect(current.map((a) => a.nivel)).toEqual([5]);
     });
 
-    it('keeps an evaluation when the current levels are edited afterwards', async () => {
-      const created = await request(app)
+    it('refuses to evaluate an archived collaborator (#153)', async () => {
+      await prisma.collaborator.update({ where: { id: collab.id }, data: { isActive: false } });
+
+      const res = await request(app)
         .post('/api/evaluations')
-        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 2, frecuencia: 'D' } } });
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' } } });
 
+      expect(res.status).toBe(409);
+      expect(await prisma.evaluationSession.count()).toBe(0);
+    });
+
+    // #153: an archived skill is not in the form; its level must survive the next evaluation.
+    it('carries the level of an archived skill into the new evaluation', async () => {
       await request(app)
-        .put(`/api/collaborators/${collab.id}/skills`)
-        .send({ 1: { nivel: 5, frecuencia: 'D' } });
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 2, frecuencia: 'D' }, 2: { nivel: 3, frecuencia: 'S' } } });
+      await prisma.skill.update({ where: { id: 2 }, data: { isActive: false } });
 
-      const res = await request(app).get(`/api/evaluations/${created.body.uuid}`);
-      expect(res.body.skills['1'].nivel).toBe(2);
+      const res = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' } } });
+      const session = await prisma.evaluationSession.findUnique({
+        where: { uuid: res.body.uuid },
+        include: { assessments: true },
+      });
+
+      const levels = Object.fromEntries(session.assessments.map((a) => [a.skillId, a.nivel]));
+      expect(levels).toEqual({ 1: 4, 2: 3 });
     });
 
     it('returns 400 without a collaboratorId', async () => {
@@ -336,6 +338,33 @@ describe('Evaluation endpoints', () => {
       expect(spy).toHaveBeenCalled();
       expect(await prisma.evaluationSession.findUnique({ where: { uuid: created.body.uuid } })).not.toBeNull();
       expect(await prisma.assessment.count({ where: { evaluationSession: { uuid: created.body.uuid } } })).toBe(before);
+      // Later tests get the real transaction back. mockRestore() leaves $transaction
+      // undefined on the Prisma client, so the spy forwards to it instead.
+      spy.mockImplementation((...args) => realTx(...args));
+    });
+
+    // #153: suggested goals and the API read the current rows; they must not keep the deleted levels.
+    it('puts the current levels back to the evaluation left, or removes them', async () => {
+      const first = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 2, frecuencia: 'S' } } });
+      await prisma.evaluationSession.update({
+        where: { uuid: first.body.uuid },
+        data: { evaluatedAt: new Date('2026-01-10T00:00:00Z') },
+      });
+      const second = await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 4, frecuencia: 'D' }, 2: { nivel: 5, frecuencia: 'D' } } });
+      const current = () => prisma.assessment.findMany({
+        where: { collaboratorId: collab.id, snapshotId: null, evaluationSessionId: null },
+        orderBy: { skillId: 'asc' },
+      });
+
+      await request(app).delete(`/api/evaluations/${second.body.uuid}`);
+      expect((await current()).map((a) => [a.skillId, a.nivel, a.frecuencia])).toEqual([[1, 2, 'S']]);
+
+      await request(app).delete(`/api/evaluations/${first.body.uuid}`);
+      expect(await current()).toEqual([]);
     });
 
     it('returns 404 for an unknown uuid', async () => {
