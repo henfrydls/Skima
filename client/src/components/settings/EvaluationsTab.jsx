@@ -35,6 +35,7 @@ import { API_BASE } from '../../lib/apiBase';
 import Button from '../common/Button';
 import EmptyState from '../common/EmptyState';
 import toast from 'react-hot-toast';
+import { CRITICAL_REQUIRED_LEVEL, SKILL_THRESHOLDS } from '../../lib/skillsLogic';
 
 /**
  * EvaluationsTab — Evaluate Skills per Collaborator (v2)
@@ -167,24 +168,19 @@ function evaluarSkill(nivel, frecuencia, criticidad) {
     return { estado: 'BASIC' };
   }
 
-  if (frecuencia === 'N') {
-    // Has skill but never uses it
-    if (nivel >= 4) return { estado: 'UNDERUTILIZED TALENT' };
-    return { estado: criticidad === 'N' ? 'NOT APPLICABLE' : 'BASIC' };
-  }
-
-  // CRITICAL GAP: Critical + frequent use + low level
-  if (criticidad === 'C' && ['D', 'S'].includes(frecuencia) && nivel < 3) {
+  // CRITICAL GAP: Critical skill below the required level, whatever its frequency
+  if (criticidad === 'C' && nivel < CRITICAL_REQUIRED_LEVEL) {
     return { estado: 'CRITICAL GAP' };
   }
 
-  // AREA FOR IMPROVEMENT: Critical + less frequent + low level
-  if (criticidad === 'C' && ['M', 'T'].includes(frecuencia) && nivel < 3) {
-    return { estado: 'AREA FOR IMPROVEMENT' };
+  if (frecuencia === 'N') {
+    // Has skill but never uses it
+    if (nivel >= SKILL_THRESHOLDS.EXPERT) return { estado: 'UNDERUTILIZED TALENT' };
+    return { estado: criticidad === 'N' ? 'NOT APPLICABLE' : 'BASIC' };
   }
 
-  // KEY STRENGTH: Critical + frequent + high level
-  if (criticidad === 'C' && ['D', 'S'].includes(frecuencia) && nivel >= 4) {
+  // KEY STRENGTH: Critical + frequent + expert level
+  if (criticidad === 'C' && ['D', 'S'].includes(frecuencia) && nivel >= SKILL_THRESHOLDS.EXPERT) {
     return { estado: 'KEY STRENGTH' };
   }
 
@@ -199,12 +195,12 @@ function evaluarSkill(nivel, frecuencia, criticidad) {
   }
 
   // COMPETENT: Adequate level for the role
-  if (['C', 'I'].includes(criticidad) && nivel >= 3 && nivel < 4) {
+  if (['C', 'I'].includes(criticidad) && nivel >= 3 && nivel < SKILL_THRESHOLDS.STRENGTH) {
     return { estado: 'COMPETENT' };
   }
 
-  // STRENGTH: High level in important skills
-  if (['C', 'I'].includes(criticidad) && nivel >= 4) {
+  // STRENGTH: level 3.5 or more in important skills
+  if (['C', 'I'].includes(criticidad) && nivel >= SKILL_THRESHOLDS.STRENGTH) {
     return { estado: 'STRENGTH' };
   }
 

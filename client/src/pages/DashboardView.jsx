@@ -12,16 +12,17 @@ import {
   calculateExecutiveMetrics,
   calculateDistributionByCategory
 } from '../lib/dashboardLogic';
+import { CRITICAL_REQUIRED_LEVEL } from '../lib/skillsLogic';
 import { generateTimePeriods, getSnapshotData, getPreviousPeriodDate, findBestMatchingPeriod } from '../lib/timeLogic';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import ExecutiveKPIGrid from '../components/dashboard/ExecutiveKPIGrid';
 import StrategicInsights from '../components/dashboard/StrategicInsights';
 import { DashboardSkeleton } from '../components/common/LoadingSkeleton';
 
-// Helper: isCriticalGap - Critical gap = skill with criticality 'C' and level < 3
+// Helper: isCriticalGap - a critical skill below the required level (CRITICAL_REQUIRED_LEVEL)
 const isCriticalGap = (skillData) => {
   if (!skillData) return false;
-  return skillData.criticidad === 'C' && skillData.nivel < 3;
+  return skillData.criticidad === 'C' && skillData.nivel < CRITICAL_REQUIRED_LEVEL;
 };
 
 

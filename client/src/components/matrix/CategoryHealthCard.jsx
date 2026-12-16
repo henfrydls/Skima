@@ -17,7 +17,7 @@ import { SKILL_THRESHOLDS } from '../../lib/skillsLogic';
 const calculateDistribution = (collaborators, skills, categoryId, roleProfiles) => {
   let beginners = 0;  // < 2.5
   let competent = 0;  // 2.5 - 3.5
-  let experts = 0;    // > 3.5
+  let experts = 0;    // >= 3.5, shown as "Strengths"
   let total = 0;
 
   const categorySkillIds = skills
@@ -127,7 +127,7 @@ function DistributionBar({ beginners, competent, experts, pctBeginners, pctCompe
           <span className="mx-1">•</span>
           <span className="text-competent">{competent} Competent</span>
           <span className="mx-1">•</span>
-          <span className="text-primary">{experts} Experts</span>
+          <span className="text-primary">{experts} Strengths</span>
         </div>
       </div>
     </div>
@@ -224,7 +224,7 @@ export default function CategoryHealthCard({
           </div>
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 rounded-full bg-primary" />
-            <span>Experts ({distribution.pctExperts}%)</span>
+            <span>Strengths ({distribution.pctExperts}%)</span>
           </div>
         </div>
       </button>

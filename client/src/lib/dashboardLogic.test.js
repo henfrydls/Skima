@@ -826,20 +826,32 @@ describe('calculateExecutiveMetrics', () => {
     expect(result.strengths).toBe(1);
   });
 
+  // A critical gap: a critical skill of the role profile below 3, an unrated one included
+  // for an evaluated person; archived skills (not in `skills`) do not count.
   it('should count critical gaps', () => {
     const collabs = [
       makeCollab({
+        rol: 'Dev',
         skills: {
-          1: makeSkillData({ nivel: 1, criticidad: 'C' }), // critical gap
-          2: makeSkillData({ nivel: 4, criticidad: 'C' }), // not a gap
+          1: makeSkillData({ nivel: 2.8, criticidad: 'C', frecuencia: 'M' }), // gap, any frequency
+          2: makeSkillData({ nivel: 3, criticidad: 'C' }), // at the required level
         }
-      })
+      }),
+      makeCollab({ rol: 'Dev', skills: {} }), // not evaluated: not counted
     ];
-    const skills = [makeSkill({ id: 1, categoria: 1 }), makeSkill({ id: 2, categoria: 1 })];
+    const skills = [1, 2, 3].map(id => makeSkill({ id, categoria: 1 })); // 9 is archived
     const categories = [makeCategory({ id: 1 })];
+    const roleProfiles = { Dev: { 1: 'C', 2: 'C', 3: 'C', 9: 'C' } };
 
-    const result = calculateExecutiveMetrics(collabs, skills, categories, isCriticalGap);
-    expect(result.criticalGaps).toBe(1);
+    const result = calculateExecutiveMetrics(collabs, skills, categories, isCriticalGap, roleProfiles);
+    // Skill 1 (2.8) and skill 3 (no level)
+    expect(result.criticalGaps).toBe(2);
+  });
+
+  it('counts no critical gaps without a role profile', () => {
+    const collabs = [makeCollab({ skills: { 1: makeSkillData({ nivel: 1, criticidad: 'C' }) } })];
+    const result = calculateExecutiveMetrics(collabs, [makeSkill({ id: 1 })], [makeCategory({ id: 1 })], isCriticalGap);
+    expect(result.criticalGaps).toBe(0);
   });
 
   it('should calculate expert density (% of skills at nivel >= 4)', () => {
@@ -1004,8 +1016,8 @@ describe('calculateDistributionByCategory', () => {
           1: makeSkillData({ nivel: 1, criticidad: 'C', frecuencia: 'D' }),
           // Skill 2: nivel=5, freq=D, crit=C => FORTALEZA
           2: makeSkillData({ nivel: 5, criticidad: 'C', frecuencia: 'D' }),
-          // Skill 3: nivel=3.5, freq=M, crit=D => COMPETENTE
-          3: makeSkillData({ nivel: 3.5, criticidad: 'D', frecuencia: 'M' }),
+          // Skill 3: nivel=3, freq=M, crit=D => COMPETENTE
+          3: makeSkillData({ nivel: 3, criticidad: 'D', frecuencia: 'M' }),
         }
       })
     ];

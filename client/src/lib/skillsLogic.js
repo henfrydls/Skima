@@ -26,9 +26,14 @@ export const STATUS_COLORS = {
 // ============================================
 export const SKILL_THRESHOLDS = {
   COMPETENT: 2.5,   // >= 2.5 = Competent
-  STRENGTH: 3.5,    // >= 3.5 = Strength / Expert
+  STRENGTH: 3.5,    // >= 3.5 = Strength
+  EXPERT: 4.0,      // >= 4 = Expert (Expert Density, single-expert risk)
   GOAL: 4.0,        // Visual goal for charts
 };
+
+// A critical gap is a skill marked critical ('C') in the role profile below this level,
+// whatever its frequency. Same value as the server's criticalGaps.js.
+export const CRITICAL_REQUIRED_LEVEL = 3;
 
 /**
  * Get skill level status based on score
@@ -84,9 +89,9 @@ export const evaluarSkill = (nivel, frecuencia, criticidad) => {
   // State Determinations
 
   // 1. CRITICAL GAP
-  // Logic: Critical Skill (C) AND High Frequency (D/S) AND Low Level (< 3)
+  // Logic: Critical Skill (C) below the required level, whatever its frequency
   // This is the "Red Zone" - Urgent
-  if (criticidad === 'C' && ['D', 'S'].includes(frecuencia) && nivel < 3) {
+  if (criticidad === 'C' && nivel < CRITICAL_REQUIRED_LEVEL) {
     return {
       estado: "CRITICAL GAP",
       color: STATUS_COLORS.CRITICAL,
@@ -95,13 +100,12 @@ export const evaluarSkill = (nivel, frecuencia, criticidad) => {
     };
   }
 
-  // 2. AREA FOR IMPROVEMENT
+  // 2. AREA FOR IMPROVEMENT (a "gap", not a critical one)
   // Logic: 
-  //   - Critical (C) but low frequency/better level (e.g. C + M, level < 3) 
+  //   - Critical (C) at the required level but not yet a strength (3 to 3.5)
   //   - OR Important (I) with low level
-  //   - Basically any significant gap that isn't "Burning Red"
   if (
-    (criticidad === 'C' && nivel < 3.5) || // Critical but maybe barely competent or low freq
+    (criticidad === 'C' && nivel < SKILL_THRESHOLDS.STRENGTH) ||
     (criticidad === 'I' && nivel < 3)      // Important and weak
   ) {
     return {
@@ -113,8 +117,8 @@ export const evaluarSkill = (nivel, frecuencia, criticidad) => {
   }
 
   // 3. STRENGTH
-  // Logic: High Level (>= 4) in relevant skills (Not N)
-  if (nivel >= 4 && criticidad !== 'N') {
+  // Logic: level >= 3.5 in relevant skills (Not N)
+  if (nivel >= SKILL_THRESHOLDS.STRENGTH && criticidad !== 'N') {
     return {
       estado: "STRENGTH",
       color: STATUS_COLORS.STRENGTH,

@@ -157,18 +157,21 @@ describe('evaluarSkill', () => {
       expect(result.estado).toBe('NEEDS IMPROVEMENT');
     });
 
-    it('should NOT return BRECHA CRITICA for Critical + Monthly + low level', () => {
-      // Frequency M is not in ['D','S']
+    // A critical gap is a critical skill below 3, whatever its frequency.
+    it('should return BRECHA CRITICA for Critical + Monthly + low level', () => {
       const result = evaluarSkill(1, 'M', 'C');
-      expect(result.estado).not.toBe('CRITICAL GAP');
-      expect(result.estado).toBe('NEEDS IMPROVEMENT');
+      expect(result.estado).toBe('CRITICAL GAP');
+    });
+
+    it('should NOT return BRECHA CRITICA for Critical at the required level 3', () => {
+      expect(evaluarSkill(3, 'D', 'C').estado).not.toBe('CRITICAL GAP');
     });
   });
 
   describe('AREA DE MEJORA (Improvement Area)', () => {
-    it('should return AREA DE MEJORA for Critical + level < 3.5 (not BRECHA CRITICA)', () => {
-      // C + Monthly + level 2 -> not BRECHA CRITICA (freq not D/S), hits AREA DE MEJORA
-      const result = evaluarSkill(2, 'M', 'C');
+    it('should return AREA DE MEJORA for Critical + level 3 to 3.5 (not BRECHA CRITICA)', () => {
+      // C + Monthly + level 3.2 -> at the required level, not yet a strength
+      const result = evaluarSkill(3.2, 'M', 'C');
       expect(result.estado).toBe('NEEDS IMPROVEMENT');
       expect(result.color).toBe(STATUS_COLORS.WARNING);
       expect(result.accion).toBe('Development plan');
@@ -241,11 +244,16 @@ describe('evaluarSkill', () => {
       expect(result.estado).toBe('COMPETENT');
     });
 
-    it('should NOT return FORTALEZA for level 3.9 (just below 4)', () => {
-      const result = evaluarSkill(3.9, 'D', 'I');
+    // A strength starts at 3.5.
+    it('should NOT return FORTALEZA for level 3.4 (just below 3.5)', () => {
+      const result = evaluarSkill(3.4, 'D', 'I');
       expect(result.estado).not.toBe('STRENGTH');
-      // I + nivel 3.9 -> not AREA DE MEJORA (nivel >= 3), not FORTALEZA (nivel < 4), so COMPETENTE
       expect(result.estado).toBe('COMPETENT');
+    });
+
+    it('should return FORTALEZA from level 3.5', () => {
+      expect(evaluarSkill(3.5, 'D', 'I').estado).toBe('STRENGTH');
+      expect(evaluarSkill(3.9, 'M', 'C').estado).toBe('STRENGTH');
     });
   });
 
@@ -683,9 +691,9 @@ describe('identifyGaps', () => {
     };
     const gaps = identifyGaps(skills, skillsList);
     expect(gaps).toHaveLength(1);
-    expect(gaps[0].estado).toBe('NEEDS IMPROVEMENT');
-    // score = 3 * 1.5 = 4.5
-    expect(gaps[0].score).toBe(4.5);
+    expect(gaps[0].estado).toBe('CRITICAL GAP');
+    // score = 3 * 1.5 + 10 = 14.5
+    expect(gaps[0].score).toBe(14.5);
   });
 
   it('should handle all skills being gaps', () => {

@@ -4,7 +4,7 @@
  * Business logic functions for the Executive Dashboard.
  * Includes: metric calculations, gap prioritization, insight detection.
  */
-import { evaluarSkill, SKILL_THRESHOLDS } from './skillsLogic';
+import { evaluarSkill, SKILL_THRESHOLDS, CRITICAL_REQUIRED_LEVEL } from './skillsLogic';
 
 // ============================================
 // WEIGHTS & CONSTANTS
@@ -173,7 +173,7 @@ export function detectUnderutilizedTalent(collaborators, skills) {
 
   collaborators.forEach(collab => {
     Object.entries(collab.skills).forEach(([skillId, data]) => {
-      if (data.nivel >= 4 && (data.criticidad === 'D' || data.criticidad === 'N')) {
+      if (data.nivel >= SKILL_THRESHOLDS.EXPERT && (data.criticidad === 'D' || data.criticidad === 'N')) {
         const skill = skills.find(s => s.id === parseInt(skillId));
         if (skill) {
           insights.push({
@@ -202,7 +202,7 @@ export function detectBusFactorRisk(collaborators, skills) {
   skills.forEach(skill => {
     const expertsInSkill = collaborators.filter(collab => {
       const skillData = collab.skills[skill.id];
-      return skillData && skillData.nivel >= 4 && skillData.criticidad === 'C';
+      return skillData && skillData.nivel >= SKILL_THRESHOLDS.EXPERT && skillData.criticidad === 'C';
     });
 
     if (expertsInSkill.length === 1) {
@@ -259,8 +259,20 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
   
   const strengths = categoryAverages.filter(cat => cat.promedio >= 3.5).length;
   
-  // Count critical gaps
+  // Critical gaps: for each evaluated person, the skills marked critical in their role
+  // profile that are below the required level. A critical skill with no level counts:
+  // the person has an evaluation. `skills` holds only active skills, so archived ones do
+  // not count. Same rule as the server's criticalGaps.js.
+  const activeSkillIds = new Set(skills.map(s => String(s.id)));
   let criticalGapsCount = 0;
+  activeCollaborators.forEach(collab => {
+    const profile = roleProfiles[collab.rol] || {};
+    Object.entries(profile).forEach(([skillId, criticidad]) => {
+      if (criticidad !== 'C' || !activeSkillIds.has(String(skillId))) return;
+      if ((collab.skills[skillId]?.nivel ?? 0) < CRITICAL_REQUIRED_LEVEL) criticalGapsCount++;
+    });
+  });
+
   let totalSkillAssessments = 0;
   let expertSkillsCount = 0;
 
@@ -268,13 +280,9 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
     Object.values(collab.skills).forEach(skillData => {
       if (skillData.nivel > 0) {
         totalSkillAssessments++;
-        
-        if (isCriticalGap(skillData)) {
-          criticalGapsCount++;
-        }
-        
+
         // Count expert-level skills (nivel >= 4)
-        if (skillData.nivel >= 4) {
+        if (skillData.nivel >= SKILL_THRESHOLDS.EXPERT) {
           expertSkillsCount++;
         }
       }
@@ -296,10 +304,10 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
     let totalCriticalSkills = 0;
     
     Object.entries(profile).forEach(([skillId, criticidad]) => {
-      if (criticidad === 'C') {
+      if (criticidad === 'C' && activeSkillIds.has(String(skillId))) {
         totalCriticalSkills++;
         const skillData = collab.skills[skillId];
-        if (skillData && skillData.nivel >= 3) {
+        if (skillData && skillData.nivel >= CRITICAL_REQUIRED_LEVEL) {
           criticalSkillsMet++;
         }
       }
