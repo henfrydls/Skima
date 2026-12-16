@@ -327,7 +327,7 @@ describe('timeLogic', () => {
 
             const alice = snapshot[0];
             expect(alice.skills).toEqual({});
-            expect(alice.promedio).toBe(0);
+            expect(alice.promedio).toBeNull();
             expect(alice.lastEvaluated).toBe(null);
             expect(alice.isActive).toBe(false);
         });
@@ -367,7 +367,7 @@ describe('timeLogic', () => {
             const snapshot = getSnapshotData(collaborators, new Date(2024, 7, 1));
 
             expect(snapshot[0].skills).toEqual({});
-            expect(snapshot[0].promedio).toBe(0);
+            expect(snapshot[0].promedio).toBeNull();
             expect(snapshot[1].skills).toEqual({});
         });
 
@@ -399,7 +399,7 @@ describe('timeLogic', () => {
             const alice = snapshot[0];
 
             expect(alice.skills).toEqual({});
-            expect(alice.promedio).toBe(0);
+            expect(alice.promedio).toBeNull();
         });
 
         it('should filter out future dates beyond current year + 1', () => {

@@ -424,7 +424,7 @@ function CollaboratorRow({ collaborator, onUpdate, onDelete, onRestore, roleProf
 
       {/* Average */}
       <td className={`px-4 py-3 ${isArchived ? 'opacity-50' : ''}`}>
-        {collaborator.promedio > 0 ? (
+        {collaborator.promedio != null ? (
           <span className={`
             text-sm font-medium px-2 py-1 rounded
             ${collaborator.promedio >= 4.5 ? 'bg-indigo-100 text-indigo-700' : 
@@ -553,7 +553,7 @@ export default function CollaboratorsTab({ onNavigate, isActive, dataVersion = 0
         const mergedCollaborators = collabsJson.map(c => {
              const activeWithStats = activeMap.get(c.id);
              if (activeWithStats) return activeWithStats;
-             return { ...c, skills: {}, promedio: 0, isActive: false }; // Fallback for archived
+             return { ...c, skills: {}, promedio: null, isActive: false }; // Fallback for archived
         });
         
         setCollaborators(mergedCollaborators);
@@ -616,7 +616,7 @@ export default function CollaboratorsTab({ onNavigate, isActive, dataVersion = 0
       const createdWithUIProps = {
         ...created,
         skills: {},
-        promedio: 0
+        promedio: null
       };
       
       setCollaborators([createdWithUIProps, ...collaborators]);

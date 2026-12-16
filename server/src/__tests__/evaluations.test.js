@@ -108,6 +108,24 @@ describe('Evaluation endpoints', () => {
       // (2×3 + 5×1) / 4 = 2.75 -> 2.8; skill 3 is not in the profile (N/A)
       expect(ana.promedio).toBe(2.8);
     });
+
+    // 0 ("No Knowledge") is a real average; null means no level counts.
+    it('sends 0 for levels of 0 and null when no level counts', async () => {
+      await prisma.roleProfile.update({ where: { rol: 'Developer' }, data: { skills: JSON.stringify({ 1: 'C', 2: 'N' }) } });
+      const other = await prisma.collaborator.create({ data: { nombre: 'Luis', rol: 'Developer' } });
+      await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: collab.id, skills: { 1: { nivel: 0, frecuencia: 'N' } } });
+      await request(app)
+        .post('/api/evaluations')
+        .send({ collaboratorId: other.id, skills: { 2: { nivel: 4, frecuencia: 'S' } } });
+
+      const res = await request(app).get('/api/data');
+      const byId = new Map(res.body.collaborators.map((c) => [c.id, c.promedio]));
+
+      expect(byId.get(collab.id)).toBe(0);
+      expect(byId.get(other.id)).toBeNull(); // only an N/A skill
+    });
   });
 
   describe('POST /api/evaluations', () => {

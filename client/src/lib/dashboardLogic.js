@@ -147,7 +147,8 @@ export function calculateDistribution(collaborators) {
 
   collaborators.forEach(collab => {
     const avg = collab.promedio;
-    
+    if (avg == null) return; // no average yet, which is not an average of 0
+
     if (avg < LEVEL_THRESHOLDS.beginner) {
       distribution.beginners.count++;
       distribution.beginners.names.push(collab.nombre);
