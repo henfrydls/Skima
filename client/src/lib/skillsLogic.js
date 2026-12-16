@@ -30,6 +30,10 @@ export const SKILL_THRESHOLDS = {
   GOAL: 4.0,        // Visual goal for charts
 };
 
+// A critical gap is a skill marked critical ('C') in the role profile below this level,
+// whatever its frequency. Same value as the server's criticalGaps.js.
+export const CRITICAL_REQUIRED_LEVEL = 3;
+
 /**
  * Get skill level status based on score
  * Single source of truth for level classification

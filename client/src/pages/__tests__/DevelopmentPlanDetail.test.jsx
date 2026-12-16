@@ -34,8 +34,9 @@ describe('DevelopmentPlanDetail progress', () => {
   it('leaves skipped actions out of the plan figures, like each goal does', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => plan });
     render(<DevelopmentPlanDetail />);
-    // 14 completed of 25 countable (27 actions, 2 skipped) = 56%; counting skipped gave 14/27 = 52%.
-    expect(await screen.findByText('56%')).toBeInTheDocument();
+    // The plan is the mean of its goals: 47% (9/19), 0% (0/1) and 100% (5/5) give 49%.
+    // Pooling the actions gave 56% (14/25). The action count leaves the 2 skipped out.
+    expect(await screen.findByText('49%')).toBeInTheDocument();
     expect(screen.getByText('14/25')).toBeInTheDocument();
     // Goal three is done: 5 completed + 1 skipped.
     expect(screen.getByText('1/3')).toBeInTheDocument();
@@ -68,7 +69,7 @@ describe('DevelopmentPlanDetail countdown', () => {
   const show = async (extra) => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...plan, ...extra }) });
     render(<DevelopmentPlanDetail />);
-    await screen.findByText('56%');
+    await screen.findByText('49%');
   };
 
   it('counts calendar days to a date-only end date', () => {

@@ -315,6 +315,9 @@ export function calculateExecutiveMetrics(collaborators, skills, categories, isC
     teamAverageRaw: totalAvg,
     strengths,
     criticalGaps: criticalGapsCount,
+    // Everyone on the team, and how many of them have an evaluation (#149). The averages
+    // and gaps above use only the evaluated ones.
+    headcount: collaborators.length,
     teamSize: activeCollaborators.length,
     totalSkills: skills.length,
     totalCategories: categories.length,

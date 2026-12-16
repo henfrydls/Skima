@@ -146,11 +146,11 @@ export default function EvolutionPage() {
         <StatCard
           title="TOP GROWTH"
           value={topImprover ? topImprover.nombre : "No data"}
-          subtext={topImprover ? "Positive impact on the team" : "No collaborators with positive growth"}
+          subtext={topImprover ? "Positive impact on the team" : "No eligible collaborators with positive growth"}
           icon={TrendingUp}
           color="emerald"
           trend={topImprover ? topImprover.delta : null}
-          helpText="Collaborator with highest positive delta in period"
+          helpText="Highest positive growth among non-new hires with at least two evaluations in this period"
         />
 
         {/* 3. SUPPORT FOCUS (Constructive approach) - Clickable to Team Matrix */}

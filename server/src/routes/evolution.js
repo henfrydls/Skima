@@ -1,6 +1,7 @@
 import express from 'express';
 import { readProfileSkills } from '../profileSkills.js';
 import { weightedLevel } from '../averages.js';
+import { criticalGapSkillIds } from '../criticalGaps.js';
 import { prisma } from '../db.js';
 
 const router = express.Router();
@@ -386,6 +387,10 @@ router.get('/', async (req, res) => {
       }
     }
 
+    // Archived skills are not critical gaps (#162).
+    const activeSkills = await prisma.skill.findMany({ where: { isActive: true }, select: { id: true } });
+    const activeSkillIds = new Set(activeSkills.map((s) => String(s.id)));
+
     for (const emp of employees) {
       const roleSkills = profileMap.get(emp.role);
       if (!roleSkills) continue; // No profile = no gaps to calculate
@@ -401,20 +406,9 @@ router.get('/', async (req, res) => {
         skillLevels.set(a.skillId.toString(), a.nivel);
       });
       
-      // Count critical gaps: skill marked as Critical (C) with nivel < 2.5
-      let criticalGaps = 0;
-      const gapSkills = [];
-      
-      for (const [skillId, criticality] of Object.entries(roleSkills)) {
-        if (criticality === 'C') {
-          const nivel = skillLevels.get(skillId) ?? 0;
-          if (nivel < SKILL_THRESHOLDS.COMPETENT) {
-            criticalGaps++;
-            gapSkills.push(skillId);
-          }
-        }
-      }
-      
+      // Critical gaps: critical skills of the role below the required level (criticalGaps.js).
+      const criticalGaps = criticalGapSkillIds(roleSkills, skillLevels, activeSkillIds).length;
+
       if (criticalGaps > 0) {
         supportCases.push({
           id: emp.id,
