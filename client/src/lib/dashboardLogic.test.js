@@ -928,6 +928,18 @@ describe('calculateExecutiveMetrics', () => {
     expect(result.teamSize).toBe(1); // Only the evaluated one counts
   });
 
+  // #149: the header counts everyone, as Team Matrix lists them, and says how many are evaluated.
+  it('counts every collaborator in headcount, evaluated or not', () => {
+    const collabs = [
+      makeCollab({ skills: { 1: makeSkillData({ nivel: 3 }) } }),
+      makeCollab({ skills: {} }),
+      makeCollab({ skills: {} })
+    ];
+    const result = calculateExecutiveMetrics(collabs, [makeSkill({ id: 1 })], [makeCategory({ id: 1 })], isCriticalGap);
+    expect(result.headcount).toBe(3);
+    expect(result.teamSize).toBe(1);
+  });
+
   it('should handle empty collaborators', () => {
     const result = calculateExecutiveMetrics([], [], [], isCriticalGap);
     expect(result.teamAverage).toBe('0.0');

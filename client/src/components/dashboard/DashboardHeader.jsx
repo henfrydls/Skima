@@ -15,7 +15,8 @@ export default function DashboardHeader({
   onPeriodChange,
   granularity,
   onGranularityChange,
-  teamSize = null
+  headcount = null,
+  evaluatedCount = null
 }) {
   
   // Helper to get button text
@@ -44,9 +45,10 @@ export default function DashboardHeader({
           <h1 className="text-2xl font-light text-gray-900">
             Executive Summary
           </h1>
-          {teamSize != null && (
+          {headcount != null && (
             <span className="relative -top-px px-2.5 py-0.5 text-xs font-medium text-gray-500 bg-gray-100 rounded-full border border-gray-200">
-              {teamSize} {teamSize === 1 ? 'collaborator' : 'collaborators'}
+              {headcount} {headcount === 1 ? 'collaborator' : 'collaborators'}
+              {evaluatedCount != null && ` · ${evaluatedCount} evaluated`}
             </span>
           )}
         </div>
