@@ -52,4 +52,22 @@ describe('EvaluationsTab', () => {
     const total = await screen.findByText('Total Skills');
     await waitFor(() => expect(total.previousElementSibling.textContent).toBe('2'));
   });
+
+  // #153: /api/data has no levels for an archived person, so a form would start empty.
+  it('shows only the history of an archived collaborator', async () => {
+    globalThis.fetch = vi.fn((url) => {
+      const json = url.startsWith('/api/data')
+        ? { ...data, collaborators: [] }
+        : url.startsWith('/api/collaborators?includeArchived')
+          ? [{ id: 1, nombre: 'Ana', rol: 'Developer', isActive: false }]
+          : [];
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(json) });
+    });
+    render(<EvaluationsTab initialContext={{ collaboratorId: 1, view: 'edit' }} isActive />);
+
+    expect(await screen.findByText('Evaluation History')).toBeInTheDocument();
+    expect(screen.getByText(/cannot be evaluated/)).toBeInTheDocument();
+    expect(screen.queryByText('Total Skills')).not.toBeInTheDocument();
+    expect(screen.queryByText('View History')).not.toBeInTheDocument();
+  });
 });

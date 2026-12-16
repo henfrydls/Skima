@@ -816,6 +816,15 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
     return roleProfiles[collab.rol] || {};
   }, [selectedCollaborator, collaborators, roleProfiles]);
 
+  // An archived collaborator has no current levels to start a form from: only their
+  // history is shown, and the server refuses a new evaluation (#153).
+  const selectedIsArchived = useMemo(
+    () => collaborators.find(c => c.id === selectedCollaborator)?.isActive === false,
+    [collaborators, selectedCollaborator]
+  );
+  const showEdit = viewMode === 'edit' && !selectedIsArchived;
+  const showHistory = viewMode === 'history' || (viewMode === 'edit' && selectedIsArchived);
+
   // Check if the role has any valid skills defined (not N/A)
   const hasValidProfile = useMemo(() => {
     const profileValues = Object.values(currentRoleProfile);
@@ -1032,8 +1041,8 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
                 {/* Separator */}
                 <span className="text-gray-200">|</span>
                 
-                {/* History Toggle Button */}
-                <button
+                {/* History Toggle Button (an archived collaborator only has history) */}
+                {!selectedIsArchived && <button
                   onClick={() => setViewMode(viewMode === 'edit' ? 'history' : 'edit')}
                   className="flex items-center gap-1.5 text-sm text-primary hover:text-primary/80 transition-colors font-medium"
                 >
@@ -1048,7 +1057,7 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
                       Back to Edit
                     </>
                   )}
-                </button>
+                </button>}
               </div>
             );
           })()}
@@ -1071,7 +1080,7 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
       {/* Evaluation Form / History / Details Switch */}
       {selectedCollaborator && (
         <>
-          {viewMode === 'edit' && !hasValidProfile && (
+          {showEdit && !hasValidProfile && (
             <div className="text-center py-16 bg-amber-50 rounded-lg border border-amber-200">
               <Briefcase size={48} className="mx-auto text-amber-400 mb-4" />
               <h3 className="text-lg font-medium text-amber-800 mb-2">
@@ -1093,7 +1102,7 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
             </div>
           )}
           
-          {viewMode === 'edit' && hasValidProfile && (
+          {showEdit && hasValidProfile && (
             <div className="animate-fade-in space-y-6 flex-1 flex flex-col">
 
           {/* Summary Stats */}
@@ -1170,17 +1179,24 @@ export default function EvaluationsTab({ initialContext, isActive = false, dataV
           )}
 
           {/* HISTORY VIEW */}
-          {viewMode === 'history' && (
+          {showHistory && (
             <div className="animate-fade-in">
               <div className="flex items-center gap-2 mb-6">
-                <button 
-                  onClick={() => setViewMode('edit')}
-                  className="p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
-                >
-                  <ArrowLeft size={20} />
-                </button>
+                {!selectedIsArchived && (
+                  <button 
+                    onClick={() => setViewMode('edit')}
+                    className="p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
+                  >
+                    <ArrowLeft size={20} />
+                  </button>
+                )}
                 <h3 className="text-lg font-medium text-gray-800">Evaluation History</h3>
               </div>
+              {selectedIsArchived && (
+                <p className="text-sm text-gray-500 mb-4">
+                  This collaborator is archived, so they cannot be evaluated. Restore them in Collaborators to evaluate them again.
+                </p>
+              )}
 
               {evaluationHistory.length === 0 ? (
                 <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-100">
