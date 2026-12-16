@@ -134,6 +134,7 @@ export default function DashboardView() {
         teamAverageRaw: 0, 
         criticalGaps: 0, 
         teamSize: 0,
+        headcount: 0,
         expertDensity: 0,
         roleCoverage: 0
       };
@@ -203,7 +204,8 @@ export default function DashboardView() {
         onPeriodChange={setSelectedSnapshotId}
         granularity={granularity}
         onGranularityChange={handleGranularityChange}
-        teamSize={metrics.teamSize}
+        headcount={metrics.headcount}
+        evaluatedCount={metrics.teamSize}
       />
 
       {/* Data section with smooth transition on period change */}

@@ -37,17 +37,34 @@ describe('developmentProgress', () => {
     expect(countableGoals(goals)).toHaveLength(1);
   });
 
-  // The issue's case: Settings showed 45% (9/20) and the detail 43% (9/21).
-  it('the plan aggregate excludes skipped actions, like each goal does', () => {
+  // Skipped actions are left out of the action counts, like each goal does. The percent
+  // is the mean of the goals: 47% (9/19) and 0% (0/1) give 24%, not 45% (9/20).
+  it('the plan percent is the mean of its goals, the action counts exclude skipped ones', () => {
     const goals = [
       { actions: [...Array(9)].map(() => a('completed')).concat(...Array(10).fill(a('not_started'))) },
       { actions: [a('not_started'), a('skipped')] },
     ];
-    expect(planProgress(goals)).toEqual({ completed: 9, total: 20, percent: 45 });
+    expect(planProgress(goals)).toEqual({ completed: 9, total: 20, percent: 24 });
+  });
+
+  it('every goal weighs the same, whatever its number of actions', () => {
+    const goals = [
+      { actions: [a('completed')] },
+      { actions: [...Array(9)].map(() => a('not_started')) },
+    ];
+    expect(planProgress(goals).percent).toBe(50);
+  });
+
+  it('a goal with all actions skipped counts as done in the plan', () => {
+    const goals = [
+      { actions: [a('skipped'), a('skipped')] },
+      { actions: [a('not_started')] },
+    ];
+    expect(planProgress(goals)).toEqual({ completed: 0, total: 1, percent: 50 });
   });
 
   it('handles goals without an actions array', () => {
-    expect(planProgress([{}, { actions: [a('completed')] }])).toEqual({ completed: 1, total: 1, percent: 100 });
+    expect(planProgress([{}, { actions: [a('completed')] }])).toEqual({ completed: 1, total: 1, percent: 50 });
     expect(planProgress()).toEqual({ completed: 0, total: 0, percent: 0 });
   });
 });
