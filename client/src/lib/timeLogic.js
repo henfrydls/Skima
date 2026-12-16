@@ -1,6 +1,7 @@
 // Time Travel Logic - Version 1.0
 import { startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, format, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { weightedLevel } from './skillsLogic';
 
 /**
  * timeLogic.js
@@ -127,7 +128,7 @@ export const generateTimePeriods = (collaborators = []) => {
  * @param {Date|string} snapshotDate - The cut-off date for the snapshot (end of a period)
  * @returns {Array} Array of collaborators with 'skills' and properties mapped to that point in time
  */
-export const getSnapshotData = (collaborators, snapshotDate) => {
+export const getSnapshotData = (collaborators, snapshotDate, roleProfiles = null) => {
   if (!snapshotDate) return collaborators; // Live view
   
   const dateLimit = new Date(snapshotDate); 
@@ -170,6 +171,9 @@ export const getSnapshotData = (collaborators, snapshotDate) => {
             session.assessments.forEach(ass => {
                 reconstructedSkills[ass.skillId] = {
                     ...ass,
+                    // With the role profiles, importance comes from the CURRENT profile, as
+                    // in the live view (/api/data), so a period compares with the same weights.
+                    ...(roleProfiles ? { criticidad: roleProfiles[collab.rol]?.[ass.skillId] || 'N' } : {}),
                     evaluatedAt: session.evaluatedAt
                 };
                 skillTimestamps[ass.skillId] = session.evaluatedAt;
@@ -177,11 +181,11 @@ export const getSnapshotData = (collaborators, snapshotDate) => {
         }
     });
 
-    // 3. Calculate Average for this snapshot
-    const skillValues = Object.values(reconstructedSkills).map(s => s.nivel);
-    const avg = skillValues.length > 0 
-      ? skillValues.reduce((a, b) => a + b, 0) / skillValues.length
-      : 0;
+    // 3. Average for this snapshot, weighted by importance (a level with no criticality
+    // known counts with weight 1)
+    const avg = weightedLevel(
+      Object.values(reconstructedSkills).map(s => ({ nivel: s.nivel, criticidad: s.criticidad ?? 'D' }))
+    ) ?? 0;
       
     // Determine the "Effective Date" of this snapshot state (freshness)
     const latestUpdate = relevantSessions[0].evaluatedAt;

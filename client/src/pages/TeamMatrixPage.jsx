@@ -14,6 +14,7 @@ import {
   identifyGaps, 
   identifyStrengths, 
   buildPreviousSnapshot,
+  categoryAveragesForRole,
   SKILL_THRESHOLDS,
   getSkillLevelStatus
 } from '../lib/skillsLogic';
@@ -33,25 +34,6 @@ const calculateAverage = (skills) => {
 
 // Helper: calculate category averages for a collaborator
 // Helper: calculate category averages for a collaborator
-const calculateCategoryAverages = (collabSkills, skills, categories, roleProfile = {}) => {
-  const result = {};
-  categories.forEach(cat => {
-    const catSkillIds = skills.filter(s => s.categoria === cat.id).map(s => s.id);
-    
-    // Filter out N/A skills based on role profile
-    const relevantSkillIds = catSkillIds.filter(id => (roleProfile[id] || 'N') !== 'N');
-
-    const levels = relevantSkillIds
-      .filter(id => collabSkills[id] && collabSkills[id].nivel > 0)
-      .map(id => collabSkills[id].nivel);
-      
-    result[cat.abrev] = levels.length > 0 
-      ? levels.reduce((sum, l) => sum + l, 0) / levels.length 
-      : 0;
-  });
-  return result;
-};
-
 // ============================================
 // COLLABORATOR LIST VIEW
 // ============================================
@@ -313,10 +295,10 @@ export default function TeamMatrixPage() {
         hasEvaluations,
         // Use pre-calculated promedio from backend (which already respects Role Profile)
         promedio: hasEvaluations ? col.promedio : null, // null if no evaluations
-        categorias: hasEvaluations ? calculateCategoryAverages(col.skills, skills, categories, profile) : {},
+        categorias: hasEvaluations ? categoryAveragesForRole(col.skills, skills, categories, profile) : {},
         // Real data from evaluationSessions, now respecting Role Profile for consistency
         sparkline: calculateSparkline(col.evaluationSessions, profile),
-        previousSnapshot: buildPreviousSnapshot(col.evaluationSessions),
+        previousSnapshot: buildPreviousSnapshot(col.evaluationSessions, profile, skills, categories),
         brechas: hasEvaluations ? identifyGaps(col.skills, skills) : [],
         fortalezas: hasEvaluations ? identifyStrengths(col.skills, skills) : []
       };

@@ -311,6 +311,16 @@ describe('timeLogic', () => {
             expect(alice.promedio).toBeCloseTo(3.67, 1);
         });
 
+        it('weights the average by the current role profile when given', () => {
+            const profiles = { [mockCollaborators[0].rol]: { js: 'D', react: 'D', node: 'C' } };
+            const snapshot = getSnapshotData(mockCollaborators, new Date(2024, 9, 1), profiles);
+
+            const alice = snapshot[0];
+            // (4×1 + 4×1 + 3×3) / 5 = 3.4
+            expect(alice.promedio).toBeCloseTo(3.4, 5);
+            expect(alice.skills.node.criticidad).toBe('C');
+        });
+
         it('should mark collaborator as inactive with no skills if no evaluations before snapshot', () => {
             // Snapshot at Jan 1, 2024 (before any evaluations)
             const snapshot = getSnapshotData(mockCollaborators, new Date(2024, 0, 1));

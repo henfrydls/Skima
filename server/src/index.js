@@ -1,5 +1,6 @@
 import express from 'express';
 import { readProfileSkills, isValidProfileSkills } from './profileSkills.js';
+import { weightedLevel } from './averages.js';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
@@ -410,8 +411,6 @@ export function createApp() {
       // Transform to match frontend expected format
       const collaborators = collaboratorsRaw.map(col => {
         const skillsMap = {};
-        let totalNivel = 0;
-        let evalCount = 0;
         
         // Get role profile for this collaborator
         const profile = roleProfiles[col.rol] || {};
@@ -432,18 +431,10 @@ export function createApp() {
             criticidad: profile[String(a.skillId)] || 'N', // Use CURRENT role criticality
             frecuencia: a.frecuencia
           };
-          
-          // Calculate average based on nivel (1-5 scale)
-          // STRICT RULE: Only count skills required for the role (C, I, D). Ignore N/A.
-          const skillCriticidad = profile[String(a.skillId)] || 'N'; 
-          
-          if (skillCriticidad !== 'N' && a.nivel && a.nivel > 0) {
-            totalNivel += a.nivel;
-            evalCount++;
-          }
         });
-        
-        const promedio = evalCount > 0 ? totalNivel / evalCount : 0;
+
+        // Weighted by importance in the CURRENT role (C 3, I 2, D 1); N/A left out.
+        const promedio = weightedLevel(Object.values(skillsMap)) ?? 0;
         
         return {
           id: col.id,

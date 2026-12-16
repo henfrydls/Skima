@@ -928,6 +928,21 @@ describe('calculateExecutiveMetrics', () => {
     expect(result.totalCategories).toBe(2);
   });
 
+  // #177: the Maturity Index uses the app's weighted average (C 3, I 2, D 1, N/A out).
+  it('weights each person by importance in their role and leaves N/A out', () => {
+    const collabs = [
+      makeCollab({ skills: {
+        1: makeSkillData({ nivel: 2, criticidad: 'C' }),
+        2: makeSkillData({ nivel: 5, criticidad: 'D' }),
+        3: makeSkillData({ nivel: 5, criticidad: 'N' }),
+      } }),
+      makeCollab({ skills: { 1: makeSkillData({ nivel: 4, criticidad: 'I' }) } }),
+    ];
+    const result = calculateExecutiveMetrics(collabs, [makeSkill({ id: 1 })], [makeCategory({ id: 1 })], isCriticalGap);
+    // Person 1: (2×3 + 5×1) / 4 = 2.75; person 2: 4; team: (2.75 + 4) / 2 = 3.375
+    expect(result.teamAverageRaw).toBeCloseTo(3.375, 5);
+  });
+
   it('should exclude unevaluated collaborators from teamSize', () => {
     const collabs = [
       makeCollab({ skills: { 1: makeSkillData({ nivel: 3 }) } }),

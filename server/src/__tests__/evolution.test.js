@@ -105,6 +105,23 @@ describe('Evolution Routes', () => {
       expect(res.body.insights.supportCount).toBe(0);
     });
 
+    // #177: the same weighted average as the rest of the app.
+    it('weights the score by importance in the role', async () => {
+      const { collaborator, category, session } = await seedEvolutionData({ nivel: 2 });
+      const second = await prisma.skill.create({ data: { nombre: 'Docs', categoriaId: category.id } });
+      await prisma.assessment.create({
+        data: { collaboratorId: collaborator.id, skillId: second.id, nivel: 5, criticidad: 'D', frecuencia: 'M', evaluationSessionId: session.id },
+      });
+      await prisma.roleProfile.create({
+        data: { rol: 'Developer', skills: JSON.stringify({ 1: 'C', [second.id]: 'D' }) },
+      });
+
+      const res = await request(app).get('/api/skills/evolution');
+
+      // (2×3 + 5×1) / 4 = 2.75 -> 2.8 (the plain mean would be 3.5)
+      expect(res.body.employees[0].currentScore).toBe(2.8);
+    });
+
     it('flags a support case when a critical skill is below the competent threshold', async () => {
       // Critical skill (C) evaluated below 2.5 -> should surface as a support case.
       const { collaborator } = await seedEvolutionData({ nivel: 1.0 });
