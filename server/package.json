@@ -1,6 +1,6 @@
 {
   "name": "skima-server",
-  "version": "1.6.2-rc.3",
+  "version": "1.6.2",
   "private": true,
   "type": "module",
   "bin": "src/index.js",
