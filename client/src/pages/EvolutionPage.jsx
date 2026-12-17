@@ -164,7 +164,7 @@ export default function EvolutionPage() {
           <StatCard
             title="NEED SUPPORT"
             value={attentionCount > 0 ? `${attentionCount} Cases` : "All Clear"}
-            subtext={attentionCount > 0 ? "Collaborators with critical gaps detected" : "No performance alerts"}
+            subtext={attentionCount > 0 ? "Evaluated in this period, with critical gaps" : "No performance alerts"}
             icon={LifeBuoy}
             color="amber"
             trend={attentionTrend}

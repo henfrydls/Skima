@@ -193,7 +193,7 @@ export default function EvolutionChart({ data, onNavigateToEvaluations }) {
       titlePrefix: 'Performance remains ',
       titleHighlight: 'stable',
       highlightColor: 'text-slate-700 font-semibold',
-      subtitle: 'Minor variations over the last 12 months.',
+      subtitle: 'Minor variations over the selected period.',
       variant: 'neutral'
     };
 
