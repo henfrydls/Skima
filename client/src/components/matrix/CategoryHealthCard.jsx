@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, AlertTriangle, Users } from 'lucide-react';
-import { SKILL_THRESHOLDS } from '../../lib/skillsLogic';
+import { SKILL_THRESHOLDS, hasLevel } from '../../lib/skillsLogic';
+
+// A recorded level (0 included) on a skill the person's role requires.
+const countedLevel = (col, skillId, roleProfiles) =>
+  hasLevel(col.skills[skillId]?.nivel) && (roleProfiles[col.rol]?.[skillId] || 'N') !== 'N';
 
 /**
  * CategoryHealthCard - Shows category with talent distribution bar
@@ -31,7 +35,7 @@ const calculateDistribution = (collaborators, skills, categoryId, roleProfiles) 
   collaborators.forEach(col => {
     // Get all skills this collaborator has in this category
     const levels = categorySkillIds
-      .filter(id => col.skills[id] && col.skills[id].nivel > 0)
+      .filter(id => countedLevel(col, id, roleProfiles))
       .map(id => col.skills[id].nivel);
 
     // Only count collaborator if they have at least one evaluated skill in this category
@@ -57,7 +61,7 @@ const calculateDistribution = (collaborators, skills, categoryId, roleProfiles) 
 };
 
 // Find weakest skills in category
-const findWeakestSkills = (collaborators, skills, categoryId) => {
+const findWeakestSkills = (collaborators, skills, categoryId, roleProfiles) => {
   const categorySkills = skills.filter(s => s.categoria === categoryId);
   
   const skillAverages = categorySkills.map(skill => {
@@ -65,7 +69,7 @@ const findWeakestSkills = (collaborators, skills, categoryId) => {
     let count = 0;
 
     collaborators.forEach(col => {
-      if (col.skills[skill.id] && col.skills[skill.id].nivel > 0) {
+      if (countedLevel(col, skill.id, roleProfiles)) {
         sum += col.skills[skill.id].nivel;
         count++;
       }
@@ -173,7 +177,7 @@ export default function CategoryHealthCard({
   const [isExpanded, setIsExpanded] = useState(false);
   
   const distribution = calculateDistribution(collaborators, skills, category.id, roleProfiles);
-  const weakestSkills = findWeakestSkills(collaborators, skills, category.id);
+  const weakestSkills = findWeakestSkills(collaborators, skills, category.id, roleProfiles);
 
   // Overall health indicator
   const hasEvaluations = distribution.total > 0;

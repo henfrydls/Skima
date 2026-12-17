@@ -448,7 +448,8 @@ export function createApp() {
         });
 
         // Weighted by importance in the CURRENT role (C 3, I 2, D 1); N/A left out.
-        const promedio = weightedLevel(Object.values(skillsMap)) ?? 0;
+        // null when no level counts: a real average of 0 ("No Knowledge") stays 0.
+        const promedio = weightedLevel(Object.values(skillsMap));
         
         return {
           id: col.id,
@@ -456,7 +457,7 @@ export function createApp() {
           rol: col.rol,
           esDemo: col.esDemo,
           skills: skillsMap,
-          promedio: Math.round(promedio * 10) / 10, // Round to 1 decimal
+          promedio: promedio === null ? null : Math.round(promedio * 10) / 10, // 1 decimal
           lastEvaluated: latestSession ? latestSession.evaluatedAt : col.lastEvaluated,
           // Include evaluation history for sparklines and comparison
           evaluationSessions: col.evaluationSessions.map(session => ({

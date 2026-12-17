@@ -978,21 +978,50 @@ describe('calculateExecutiveMetrics', () => {
     expect(result.teamSize).toBe(0);
   });
 
-  it('should skip skills with nivel 0 in expert density and gap counting', () => {
+  // 0 ("No Knowledge") is a level and counts; N/A skills and skills with no level do not.
+  it('counts a level of 0 in expert density, leaving out N/A skills and skills with no level', () => {
     const collabs = [
       makeCollab({
         skills: {
-          1: makeSkillData({ nivel: 0, criticidad: 'C' }), // should be skipped
-          2: makeSkillData({ nivel: 4, criticidad: 'I' }),  // counted
+          1: makeSkillData({ nivel: 0, criticidad: 'C' }),         // counted
+          2: makeSkillData({ nivel: 4, criticidad: 'I' }),         // counted, expert
+          3: makeSkillData({ nivel: 5, criticidad: 'N' }),         // N/A: left out
+          4: makeSkillData({ nivel: undefined, criticidad: 'D' }), // no level: left out
         }
       })
     ];
-    const skills = [makeSkill({ id: 1, categoria: 1 }), makeSkill({ id: 2, categoria: 1 })];
+    const skills = [1, 2, 3, 4].map(id => makeSkill({ id, categoria: 1 }));
     const categories = [makeCategory({ id: 1 })];
 
     const result = calculateExecutiveMetrics(collabs, skills, categories, isCriticalGap);
-    expect(result.expertDensity).toBe(100); // 1 of 1 (nivel 0 skipped)
-    expect(result.criticalGaps).toBe(0);    // nivel 0 is skipped entirely
+    expect(result.expertDensity).toBe(50); // 1 expert of 2 counted levels
+  });
+
+  it('counts a level of 0 in category averages and leaves out N/A skills', () => {
+    const collabs = [
+      makeCollab({
+        skills: {
+          1: makeSkillData({ nivel: 4, criticidad: 'C' }),
+          2: makeSkillData({ nivel: 4, criticidad: 'I' }),
+          3: makeSkillData({ nivel: 0, criticidad: 'N' }), // N/A: would pull the average to 2.7
+        }
+      }),
+      makeCollab({
+        id: 2,
+        skills: {
+          4: makeSkillData({ nivel: 4, criticidad: 'C' }),
+          5: makeSkillData({ nivel: 0, criticidad: 'D' }), // a level: (4 + 0) / 2 = 2
+        }
+      }),
+    ];
+    const skills = [
+      makeSkill({ id: 1, categoria: 1 }), makeSkill({ id: 2, categoria: 1 }), makeSkill({ id: 3, categoria: 1 }),
+      makeSkill({ id: 4, categoria: 2 }), makeSkill({ id: 5, categoria: 2 }),
+    ];
+    const categories = [makeCategory({ id: 1 }), makeCategory({ id: 2 })];
+
+    // Only category 1 (average 4) is a strength.
+    expect(calculateExecutiveMetrics(collabs, skills, categories, isCriticalGap).strengths).toBe(1);
   });
 
   it('should handle collaborator with all expert-level skills', () => {
@@ -1089,20 +1118,21 @@ describe('calculateDistributionByCategory', () => {
     expect(result[1].name).toBe('Another Long');
   });
 
-  it('should skip skills with nivel 0', () => {
+  it('counts a level of 0 and leaves out N/A skills', () => {
     const collabs = [
       makeCollab({
         skills: {
-          1: makeSkillData({ nivel: 0, criticidad: 'C', frecuencia: 'D' }),
+          1: makeSkillData({ nivel: 0, criticidad: 'C', frecuencia: 'D' }), // a critical gap
+          2: makeSkillData({ nivel: 4, criticidad: 'N', frecuencia: 'M' }), // N/A: left out
         }
       })
     ];
-    const skills = [makeSkill({ id: 1, categoria: 1 })];
+    const skills = [makeSkill({ id: 1, categoria: 1 }), makeSkill({ id: 2, categoria: 1 })];
     const categories = [makeCategory({ id: 1 })];
 
     const result = calculateDistributionByCategory(collabs, skills, categories);
-    expect(result[0].total).toBe(0);
-    expect(result[0].brechas).toBe(0);
+    expect(result[0].total).toBe(1);
+    expect(result[0].brechas).toBe(1);
   });
 
   it('should handle missing skill data for collaborator', () => {

@@ -44,8 +44,8 @@ const FILTER_OPTIONS = [
     // Aligned with Evolution "Requieren Soporte" server logic
     filter: (c) => {
       if (!c.hasEvaluations) return false;
-      // Condition 1: Low average
-      if (c.promedio < 2.5) return true;
+      // Condition 1: Low average (null means no average, not 0)
+      if (c.promedio != null && c.promedio < 2.5) return true;
       // Condition 2: Any skill marked Critical (C) with nivel < 2.5
       const hasCriticalGap = Object.values(c.skills || {}).some(
         s => s.criticidad === 'C' && (s.nivel || 0) < 2.5
@@ -155,7 +155,7 @@ function getCollaboratorBadge(collaborator) {
   if (collaborator.promedio >= 4.0) {
     return { type: 'top-performer', label: 'Top Performer', icon: Star };
   }
-  if (collaborator.promedio < 2.5) {
+  if (collaborator.promedio != null && collaborator.promedio < 2.5) {
     return { type: 'needs-attention', label: 'Needs Attention', icon: AlertTriangle };
   }
   return null;
@@ -216,7 +216,7 @@ function CollaboratorCard({ collaborator, onSelect, previousSnapshot = null }) {
         <div className="flex items-center gap-3">
           <Sparkline data={sparkline.points} trend={sparkline.trend} />
           <div className="text-right">
-            {collaborator.promedio !== null ? (
+            {collaborator.promedio != null ? (
               <>
                 <p className={`text-2xl font-light tabular-nums ${
                   collaborator.promedio >= 3.5 ? 'text-primary' : 

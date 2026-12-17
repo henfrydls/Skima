@@ -229,10 +229,9 @@ export const generateSkillSet = (baseLevel, options = {}) => {
     const skillIdStr = String(skillId);
     const profileCriticidad = roleProfile[skillIdStr] || 'N';
 
-    if (profileCriticidad === 'N') {
-      skills[skillId] = { nivel: 0, frecuencia: 'N', criticidad: 'N' };
-      return;
-    }
+    // A skill the role does not need is not evaluated: no row. A row at level 0 would
+    // be a chosen "No Knowledge", which counts in averages once the person's role needs it.
+    if (profileCriticidad === 'N') return;
 
     let nivel = baseLevel + (Math.random() - 0.5) * variation * 2;
     if (highSkills.includes(skillId)) nivel = Math.min(5, nivel + 1.0);

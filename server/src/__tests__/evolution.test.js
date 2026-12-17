@@ -122,6 +122,24 @@ describe('Evolution Routes', () => {
       expect(res.body.employees[0].currentScore).toBe(2.8);
     });
 
+    // 0 ("No Knowledge") is a level and counts; a skill with no level does not.
+    it('counts a level of 0 in the score, and leaves out a skill with no level', async () => {
+      const { collaborator, category, session } = await seedEvolutionData({ nivel: 0 });
+      const second = await prisma.skill.create({ data: { nombre: 'Docs', categoriaId: category.id } });
+      const unrated = await prisma.skill.create({ data: { nombre: 'Testing', categoriaId: category.id } });
+      await prisma.assessment.create({
+        data: { collaboratorId: collaborator.id, skillId: second.id, nivel: 4, criticidad: 'D', frecuencia: 'M', evaluationSessionId: session.id },
+      });
+      await prisma.roleProfile.create({
+        data: { rol: 'Developer', skills: JSON.stringify({ 1: 'C', [second.id]: 'D', [unrated.id]: 'I' }) },
+      });
+
+      const res = await request(app).get('/api/skills/evolution');
+
+      // (0×3 + 4×1) / 4 = 1.0; the unrated skill adds no weight (with it, 4/6 = 0.7).
+      expect(res.body.employees[0].currentScore).toBe(1);
+    });
+
     it('flags a support case when a critical skill is below the competent threshold', async () => {
       // Critical skill (C) evaluated below 2.5 -> should surface as a support case.
       const { collaborator } = await seedEvolutionData({ nivel: 1.0 });
@@ -525,7 +543,7 @@ describe('Evolution Routes', () => {
       expect(res.body.meta.totalEmployees).toBe(0);
     });
 
-    it('should skip sessions with no valid assessments (nivel <= 0)', async () => {
+    it('counts a session whose only level is 0', async () => {
       const oneMonthAgo = new Date();
       oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
 
@@ -544,7 +562,7 @@ describe('Evolution Routes', () => {
         data: { collaboratorId: collab.id, collaboratorNombre: 'Zero Score', collaboratorRol: 'Dev', evaluatedAt: oneMonthAgo }
       });
 
-      // Assessment with nivel = 0 should be filtered out
+      // 0 is "No Knowledge", a level: the session counts with a score of 0
       await prisma.assessment.create({
         data: { collaboratorId: collab.id, skillId: skill.id, nivel: 0, criticidad: 'C', frecuencia: 'D', evaluationSessionId: session.id }
       });
@@ -552,7 +570,7 @@ describe('Evolution Routes', () => {
       const res = await request(app).get('/api/skills/evolution');
 
       expect(res.status).toBe(200);
-      expect(res.body.employees.length).toBe(0);
+      expect(res.body.employees.map(e => [e.id, e.currentScore])).toEqual([[collab.id, 0]]);
     });
 
     it('should accept custom startDate and endDate parameters', async () => {
@@ -676,7 +694,7 @@ describe('Evolution Routes', () => {
       expect(ids).toContain(collab.id);
     });
 
-    it('still excludes the collaborator if every assessment has nivel <= 0 (real "no data" case)', async () => {
+    it('counts a level of 0 in the fallback like any other level', async () => {
       const category = await prisma.category.create({
         data: { id: 60, nombre: 'Tech', abrev: 'T' }
       });
@@ -694,7 +712,7 @@ describe('Evolution Routes', () => {
           evaluatedAt: new Date()
         }
       });
-      // nivel=0 means "not evaluated" — must remain excluded even with fallback
+      // 0 is "No Knowledge", a level: the fallback keeps it
       await prisma.assessment.create({
         data: {
           collaboratorId: collab.id,
@@ -710,8 +728,8 @@ describe('Evolution Routes', () => {
       });
 
       const res = await request(app).get('/api/skills/evolution');
-      const ids = res.body.employees.map(e => e.id);
-      expect(ids).not.toContain(collab.id);
+      const employee = res.body.employees.find(e => e.id === collab.id);
+      expect(employee?.currentScore).toBe(0);
     });
   });
 });

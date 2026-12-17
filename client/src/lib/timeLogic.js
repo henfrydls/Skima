@@ -148,7 +148,7 @@ export const getSnapshotData = (collaborators, snapshotDate, roleProfiles = null
       return {
         ...collab,
         skills: {}, // No skills at this time
-        promedio: 0,
+        promedio: null,
         lastEvaluated: null,
         isSnapshot: true,
         isActive: false // Treat as inactive for calculations if no data
@@ -182,10 +182,10 @@ export const getSnapshotData = (collaborators, snapshotDate, roleProfiles = null
     });
 
     // 3. Average for this snapshot, weighted by importance (a level with no criticality
-    // known counts with weight 1)
+    // known counts with weight 1); null when no level counts, so it is not read as 0
     const avg = weightedLevel(
       Object.values(reconstructedSkills).map(s => ({ nivel: s.nivel, criticidad: s.criticidad ?? 'D' }))
-    ) ?? 0;
+    );
       
     // Determine the "Effective Date" of this snapshot state (freshness)
     const latestUpdate = relevantSessions[0].evaluatedAt;

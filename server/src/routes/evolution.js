@@ -1,6 +1,6 @@
 import express from 'express';
 import { readProfileSkills } from '../profileSkills.js';
-import { weightedLevel } from '../averages.js';
+import { hasLevel, weightedLevel } from '../averages.js';
 import { criticalGapSkillIds } from '../criticalGaps.js';
 import { prisma } from '../db.js';
 
@@ -193,8 +193,8 @@ router.get('/', async (req, res) => {
 
       // Calculate average score for this session (Smart Filter)
       let validAssessments = session.assessments.filter(a => {
-        // Base valid check
-        if (!a.nivel || a.nivel <= 0) return false;
+        // A recorded level, 0 included ("No Knowledge" is a level)
+        if (!hasLevel(a.nivel)) return false;
 
         // Inactive Skill Check
         if (a.skill && !a.skill.isActive) return false;
@@ -218,10 +218,10 @@ router.get('/', async (req, res) => {
       // (e.g. all skills marked 'N', empty profile, role renamed/deleted, or
       // an evaluation done before role configuration is finished), fall back to
       // the collaborator's raw assessments instead of silently dropping them
-      // from Evolution. We still require a real evaluation (nivel > 0).
+      // from Evolution. We still require a recorded level (0 counts).
       if (validAssessments.length === 0 && roleSkills) {
         validAssessments = session.assessments.filter(a => (
-          a.nivel > 0 && (!a.skill || a.skill.isActive)
+          hasLevel(a.nivel) && (!a.skill || a.skill.isActive)
         ));
       }
 

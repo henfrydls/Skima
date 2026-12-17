@@ -69,11 +69,12 @@ describe('Demo Routes', () => {
       const sessions = await prisma.evaluationSession.findMany();
       expect(sessions.length).toBe(66);
 
-      // Categories a person was never evaluated on get no rows (248 fewer than when they
-      // were stored at level 0, which read as a chosen "No Knowledge").
+      // Skills a person was never evaluated on (categories left out, skills their role
+      // does not need) get no rows: a row at level 0 is a chosen "No Knowledge" and
+      // counts in averages.
       const assessments = await prisma.assessment.findMany();
-      expect(assessments.length).toBe(2280);
-      expect(assessments.filter((a) => a.nivel === 0 && a.criticidad !== 'N')).toEqual([]);
+      expect(assessments.length).toBe(1660);
+      expect(assessments.filter((a) => a.nivel === 0)).toEqual([]);
     }, 30000);
 
     it('should set SystemConfig as demo setup', async () => {
