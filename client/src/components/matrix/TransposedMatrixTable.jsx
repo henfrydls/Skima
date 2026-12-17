@@ -3,6 +3,12 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import { evaluarSkill, hasLevel } from '../../lib/skillsLogic';
 import SmartTooltip from '../common/SmartTooltip';
 
+// The level a cell shows, or null for a dash: no level recorded, or a skill the
+// collaborator's current role does not need (N/A). Rows saved with a level for an N/A
+// skill (older seeds, or a frequency saved alone) count nowhere, so they show a dash too.
+const shownLevel = (skillData) =>
+  hasLevel(skillData?.nivel) && (skillData?.criticidad || 'N') !== 'N' ? skillData.nivel : null;
+
 /**
  * TransposedMatrixTable Component
  * 
@@ -56,10 +62,10 @@ export default function TransposedMatrixTable({
 
   // Handler to show tooltip
   const handleCellHover = (e, collab, skill, skillData) => {
-    const nivel = skillData?.nivel ?? 0;
+    const nivel = shownLevel(skillData);
     const frecuencia = skillData?.frecuencia || 'N';
     const criticidad = skillData?.criticidad || 'N';
-    const evaluacion = evaluarSkill(nivel, frecuencia, criticidad);
+    const evaluacion = evaluarSkill(nivel ?? 0, frecuencia, criticidad);
     
     setHoverInfo({
       x: e.clientX,
@@ -189,7 +195,8 @@ export default function TransposedMatrixTable({
                     {/* Level cells per collaborator */}
                     {collaborators.map(collab => {
                       const skillData = collab.skills[skill.id];
-                      const nivel = skillData?.nivel ?? 0;
+                      const shown = shownLevel(skillData);
+                      const nivel = shown ?? 0;
                       const frecuencia = skillData?.frecuencia || 'N';
                       const criticidad = skillData?.criticidad || 'N';
                       
@@ -215,7 +222,7 @@ export default function TransposedMatrixTable({
                             `}
                             tabIndex={onCellClick ? 0 : undefined}
                             role={onCellClick ? 'button' : undefined}
-                            aria-label={`${collab.nombre}: ${skill.nombre} - Level ${nivel}`}
+                            aria-label={`${collab.nombre}: ${skill.nombre} - ${shown === null ? 'No level' : `Level ${shown}`}`}
                             onKeyDown={(e) => {
                               if (onCellClick && (e.key === 'Enter' || e.key === ' ')) {
                                 e.preventDefault();
@@ -242,7 +249,7 @@ export default function TransposedMatrixTable({
                                 hover:scale-110 active:scale-95
                               `}
                             >
-                              {hasLevel(skillData?.nivel) ? nivel.toFixed(1) : '—'}
+                              {shown === null ? '—' : shown.toFixed(1)}
                             </div>
                             
                             {/* Critical Gap Badge */}

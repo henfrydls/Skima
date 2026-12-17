@@ -529,6 +529,15 @@ describe('categoryAveragesForRole with a level of 0', () => {
     // (4 + 0) / 2 = 2; skill 3 has no level
     expect(categoryAveragesForRole({ 1: { nivel: 4 }, 2: { nivel: 0 } }, skillsList, cats, profile)).toEqual({ T: 2 });
   });
+
+  // An area with nothing counted would otherwise read as 0.0, a real level.
+  it('leaves out an area where no skill counts', () => {
+    const skillsList = [{ id: 1, categoria: 1 }, { id: 2, categoria: 2 }, { id: 3, categoria: 3 }];
+    const cats = [{ id: 1, abrev: 'T' }, { id: 2, abrev: 'S' }, { id: 3, abrev: 'L' }];
+    const profile = { 1: 'C', 2: 'N', 3: 'I' };
+    // S: only an N/A skill, with a stored level; L: required but no level
+    expect(categoryAveragesForRole({ 1: { nivel: 3 }, 2: { nivel: 0 } }, skillsList, cats, profile)).toEqual({ T: 3 });
+  });
 });
 
 describe('calculateSparkline', () => {

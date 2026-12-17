@@ -190,7 +190,8 @@ export const calculateSessionAverage = (assessments = [], roleProfile = null) =>
 /**
  * Category averages of a person's levels, keyed by category abbreviation, over the
  * skills their role requires (N/A left out). Team Matrix and the drawer's previous
- * evaluation both use it, so the two can be compared.
+ * evaluation both use it, so the two can be compared. An area where no skill counts is
+ * left out.
  * @param {Object} levels - { skillId: { nivel } }
  * @param {Array} skills - skills with id and categoria
  * @param {Array} categories - categories with id and abrev
@@ -203,7 +204,8 @@ export const categoryAveragesForRole = (levels = {}, skills = [], categories = [
       .filter(s => s.categoria === cat.id && (roleProfile[s.id] || 'N') !== 'N')
       .map(s => levels[s.id]?.nivel)
       .filter(hasLevel);
-    result[cat.abrev] = values.length > 0 ? values.reduce((sum, n) => sum + n, 0) / values.length : 0;
+    // An area with nothing counted is left out, so it does not show as 0.0 (a real level).
+    if (values.length > 0) result[cat.abrev] = values.reduce((sum, n) => sum + n, 0) / values.length;
   });
   return result;
 };
