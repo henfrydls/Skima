@@ -508,6 +508,7 @@ export default function TeamMatrixPage() {
                   category={cat}
                   collaborators={collaboratorsWithAverages}
                   skills={skills}
+                  roleProfiles={roleProfiles}
                 />
               ))}
             </div>
