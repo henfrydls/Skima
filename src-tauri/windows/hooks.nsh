@@ -71,6 +71,11 @@
 
 ; If Skima runs from $INSTDIR, ask, close it and its sidecar, and wait until skima.exe is
 ; released. Aborts (stays on the page) if the user cancels or Skima does not close.
+; With the wizard shown, a leave callback that finishes after the prompt and the wait has
+; been seen to leave the wizard on its page, so that Next had to be clicked again. Once
+; Skima is closed it therefore stays on the page and clicks Next itself: the click is
+; posted, so it runs after this callback returns, and the callback then runs again and
+; finds skima.exe released. Silent installs (CI) have no page to leave.
 ; Uses $0.
 !macro SKIMA_CLOSE_RUNNING_APP
   !insertmacro SKIMA_IS_RELEASED "$INSTDIR\skima.exe"
@@ -82,6 +87,11 @@
       Abort
     ${EndIf}
     !insertmacro SKIMA_STOP_EXE "skima-server.exe"
+    ${IfNot} ${Silent}
+      ; 0x408 is WM_NOTIFY_OUTER_NEXT; wParam 1 moves one page forward, like Next.
+      System::Call 'user32::PostMessage(p $HWNDPARENT, i 0x408, p 1, p 0)'
+      Abort
+    ${EndIf}
   ${EndIf}
 !macroend
 
