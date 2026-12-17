@@ -225,6 +225,17 @@ export const getSupportCount = (insights) => {
   return insights?.supportCount || 0;
 };
 
+/**
+ * Change in the number of support cases since the start of the period (#205).
+ * Negative means fewer cases. null when there is nothing to compare with (nobody
+ * was evaluated before the period, or the server did not send it).
+ */
+export const getSupportTrend = (insights) => {
+  const previous = insights?.previousSupportCount;
+  if (typeof previous !== 'number') return null;
+  return getSupportCount(insights) - previous;
+};
+
 // ============================================
 // VELOCITY CALCULATION
 // ============================================

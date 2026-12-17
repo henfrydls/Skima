@@ -10,7 +10,7 @@ import { InfoPopover } from '../help';
  */
 
 // Delta Badge Component (Internal)
-function DeltaBadge({ value, previousValue, trend, invertColors = false }) {
+function DeltaBadge({ value, previousValue, trend, invertColors = false, decimals = 1 }) {
   // Logic: Use provided trend (delta) OR calculate from previousValue
   let delta = trend;
   
@@ -33,7 +33,7 @@ function DeltaBadge({ value, previousValue, trend, invertColors = false }) {
     return (
       <span className="flex items-center gap-1 text-sm text-gray-400">
         <Minus size={14} />
-        <span>0.0</span>
+        <span>{(0).toFixed(decimals)}</span>
       </span>
     );
   }
@@ -42,8 +42,9 @@ function DeltaBadge({ value, previousValue, trend, invertColors = false }) {
     <span className={`flex items-center gap-1 text-sm font-medium ${
       isGood ? 'text-emerald-600' : isBad ? 'text-rose-600' : 'text-gray-400'
     }`}>
-      {isGood ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-      <span>{isPositive ? '+' : ''}{delta.toFixed(1)}</span>
+      {/* The arrow follows the number; the color says whether that is good */}
+      {isPositive ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
+      <span>{isPositive ? '+' : ''}{delta.toFixed(decimals)}</span>
     </span>
   );
 }
@@ -84,6 +85,8 @@ export default function StatCard({
   previousValue, // calculation fallback
   color = 'indigo', // default color if not specified
   invertDelta = false,
+  valueDecimals = 1, // decimals of a numeric value (0 for counts)
+  deltaDecimals = 1, // decimals of the change (0 for counts)
   sparklineData = null,
   suffix = '',
   helpContent = null, // Optional: InfoPopover content (JSX or string)
@@ -132,16 +135,17 @@ export default function StatCard({
       
       <div className="flex items-baseline gap-3">
         <p
-          key={typeof value === 'number' ? value.toFixed(1) : String(value)}
+          key={typeof value === 'number' ? value.toFixed(valueDecimals) : String(value)}
           className="text-4xl font-light tabular-nums text-slate-800 animate-value-pop"
         >
-          {typeof value === 'number' ? value.toFixed(1) : value}{suffix}
+          {typeof value === 'number' ? value.toFixed(valueDecimals) : value}{suffix}
         </p>
         <DeltaBadge 
           value={value}
           previousValue={previousValue}
           trend={trend}
           invertColors={invertDelta}
+          decimals={deltaDecimals}
         />
       </div>
       

@@ -361,54 +361,41 @@ router.get('/', async (req, res) => {
     // ============================================
     // STEP 7: Calculate support cases based on critical skill gaps
     // ============================================
-    // ============================================
-    // STEP 7: Calculate support cases based on critical skill gaps
-    // ============================================
     // Using pre-fetched profileMap from Step 1.5
-    
-    // For each employee, check their latest assessments against role profile
-    const supportCases = [];
 
-    // Pre-fetch the latest in-range session per employee in ONE query, instead
-    // of a findFirst per employee (N+1). The query is globally ordered by
-    // evaluatedAt desc, so the first row seen for a collaborator is their latest.
-    const inRangeSessions = await prisma.evaluationSession.findMany({
-      where: {
-        collaboratorId: { in: employees.map((e) => e.id) },
-        evaluatedAt: { gte: startDate, lte: endDate }
-      },
-      orderBy: { evaluatedAt: 'desc' },
-      include: { assessments: true }
-    });
-    const latestSessionByCollaborator = new Map();
-    for (const s of inRangeSessions) {
-      if (!latestSessionByCollaborator.has(s.collaboratorId)) {
-        latestSessionByCollaborator.set(s.collaboratorId, s);
-      }
-    }
-
-    // Archived skills are not critical gaps (#162).
+    // Need support: people whose latest evaluation has at least one critical gap
+    // (criticalGaps.js). Archived skills are not critical gaps (#162).
     const activeSkills = await prisma.skill.findMany({ where: { isActive: true }, select: { id: true } });
     const activeSkillIds = new Set(activeSkills.map((s) => String(s.id)));
+    const employeeIds = employees.map((e) => e.id);
 
-    for (const emp of employees) {
-      const roleSkills = profileMap.get(emp.role);
-      if (!roleSkills) continue; // No profile = no gaps to calculate
-
-      // Latest in-range session for this employee (from the pre-fetched map)
-      const latestSession = latestSessionByCollaborator.get(emp.id);
-
-      if (!latestSession) continue;
-      
-      // Create skill level map from assessments
-      const skillLevels = new Map();
-      latestSession.assessments.forEach(a => {
-        skillLevels.set(a.skillId.toString(), a.nivel);
+    // The latest session per employee among those matching `evaluatedAt`, in ONE query
+    // instead of a findFirst per employee (N+1). Rows come newest first, so the first
+    // row seen for a collaborator is their latest.
+    const latestSessions = async (evaluatedAt) => {
+      const rows = await prisma.evaluationSession.findMany({
+        where: { collaboratorId: { in: employeeIds }, evaluatedAt },
+        orderBy: { evaluatedAt: 'desc' },
+        include: { assessments: true }
       });
-      
-      // Critical gaps: critical skills of the role below the required level (criticalGaps.js).
-      const criticalGaps = criticalGapSkillIds(roleSkills, skillLevels, activeSkillIds).length;
+      const latest = new Map();
+      for (const s of rows) {
+        if (!latest.has(s.collaboratorId)) latest.set(s.collaboratorId, s);
+      }
+      return latest;
+    };
 
+    const criticalGapCount = (emp, session) => {
+      const roleSkills = profileMap.get(emp.role);
+      if (!roleSkills || !session) return null; // No profile or no evaluation: no gaps to count
+      const skillLevels = new Map(session.assessments.map((a) => [a.skillId.toString(), a.nivel]));
+      return criticalGapSkillIds(roleSkills, skillLevels, activeSkillIds).length;
+    };
+
+    const latestInRange = await latestSessions({ gte: startDate, lte: endDate });
+    const supportCases = [];
+    for (const emp of employees) {
+      const criticalGaps = criticalGapCount(emp, latestInRange.get(emp.id));
       if (criticalGaps > 0) {
         supportCases.push({
           id: emp.id,
@@ -419,7 +406,18 @@ router.get('/', async (req, res) => {
         });
       }
     }
-    
+
+    // The same count at the start of the period (#205), for the same people: those
+    // evaluated in the period, by their latest evaluation before startDate, against
+    // today's role profile and skills. Someone not evaluated in the period counts in
+    // neither figure. null when none of them had an earlier evaluation.
+    const evaluatedInPeriod = employees.filter((emp) => latestInRange.has(emp.id));
+    const latestBefore = await latestSessions({ lt: startDate });
+    const comparable = evaluatedInPeriod.filter((emp) => latestBefore.has(emp.id));
+    const previousSupportCount = comparable.length === 0
+      ? null
+      : comparable.filter((emp) => criticalGapCount(emp, latestBefore.get(emp.id)) > 0).length;
+
     // Sort by number of critical gaps descending
     supportCases.sort((a, b) => b.criticalGaps - a.criticalGaps);
     
@@ -444,7 +442,8 @@ router.get('/', async (req, res) => {
           growth: topImprover.growth
         } : null,
         supportCases,
-        supportCount: supportCases.length
+        supportCount: supportCases.length,
+        previousSupportCount
       }
     });
     

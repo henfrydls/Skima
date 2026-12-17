@@ -97,6 +97,37 @@ describe('EvolutionPage', () => {
     expect(screen.queryByText(/not counted for top growth/i)).not.toBeInTheDocument();
   });
 
+  // #205: the change is real, against the start of the period: green when cases go down.
+  describe('Need support change', () => {
+    const supportCard = () => screen.getByText('NEED SUPPORT').closest('.bg-white');
+    const withInsights = (insights) => {
+      hookState = { ...hookState, data: { ...apiData, insights } };
+    };
+
+    it('shows fewer cases as a green -1', () => {
+      withInsights({ supportCount: 2, previousSupportCount: 3, supportCases: [] });
+      renderPage();
+
+      const delta = within(supportCard()).getByText('-1');
+      expect(delta.parentElement).toHaveClass('text-emerald-600');
+    });
+
+    it('shows more cases as a red +2', () => {
+      withInsights({ supportCount: 3, previousSupportCount: 1, supportCases: [] });
+      renderPage();
+
+      const delta = within(supportCard()).getByText('+2');
+      expect(delta.parentElement).toHaveClass('text-rose-600');
+    });
+
+    it('shows no change when there is nothing to compare with', () => {
+      withInsights({ supportCount: 2, previousSupportCount: null, supportCases: [] });
+      renderPage();
+
+      expect(within(supportCard()).queryByText(/^[+-]?\d+(\.\d)?$/)).not.toBeInTheDocument();
+    });
+  });
+
   it('passes new chart data when the data changes', () => {
     const { rerender } = renderPage();
     const first = chartProps.at(-1).data;

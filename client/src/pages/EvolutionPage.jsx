@@ -6,11 +6,13 @@ import EvolutionChart from '../components/evolution/EvolutionChart';
 import EvolutionList from '../components/evolution/EvolutionList';
 import { useEvolutionData } from '../hooks/useEvolutionData';
 import { EvolutionSkeleton } from '../components/common/LoadingSkeleton';
+import { CRITICAL_REQUIRED_LEVEL } from '../lib/skillsLogic';
 import {
   transformChartData,
   transformEmployeesForList,
   getTopImprover,
   getSupportCount,
+  getSupportTrend,
   calculateTeamVelocity
 } from '../lib/evolutionLogic';
 
@@ -44,6 +46,7 @@ export default function EvolutionPage() {
   const collaboratorsData = useMemo(() => (data ? transformEmployeesForList(data.employees) : []), [data]);
   const topImprover = data ? getTopImprover(data.insights) : null;
   const attentionCount = data ? getSupportCount(data.insights) : 0;
+  const attentionTrend = data ? getSupportTrend(data.insights) : null;
   const teamVelocity = chartData.length > 0 ? calculateTeamVelocity(chartData) : { current: null, delta: null };
 
   // Use API meta for maturity index if available
@@ -164,9 +167,10 @@ export default function EvolutionPage() {
             subtext={attentionCount > 0 ? "Collaborators with critical gaps detected" : "No performance alerts"}
             icon={LifeBuoy}
             color="amber"
-            trend={attentionCount > 0 ? -1 : 0}
+            trend={attentionTrend}
             invertDelta={true}
-            helpText="Critical skills (C) with level < 2.5"
+            deltaDecimals={0}
+            helpText={`People with a critical skill (C) below level ${CRITICAL_REQUIRED_LEVEL}. The change compares with the start of the period`}
           />
         </div>
       </div>
