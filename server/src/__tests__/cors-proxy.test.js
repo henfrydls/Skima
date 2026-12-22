@@ -53,16 +53,16 @@ describe('CORS configuration', () => {
   });
 
   it('reflects an allowlisted origin when ALLOWED_ORIGINS is set', async () => {
-    process.env.ALLOWED_ORIGINS = 'https://skima.henfrydls.com';
+    process.env.ALLOWED_ORIGINS = 'https://demo.skima.example';
     const app = createApp();
     const res = await request(app)
       .get('/api/config')
-      .set('Origin', 'https://skima.henfrydls.com');
-    expect(res.headers['access-control-allow-origin']).toBe('https://skima.henfrydls.com');
+      .set('Origin', 'https://demo.skima.example');
+    expect(res.headers['access-control-allow-origin']).toBe('https://demo.skima.example');
   });
 
   it('omits the CORS header for a non-allowlisted origin', async () => {
-    process.env.ALLOWED_ORIGINS = 'https://skima.henfrydls.com';
+    process.env.ALLOWED_ORIGINS = 'https://demo.skima.example';
     const app = createApp();
     const res = await request(app)
       .get('/api/config')
