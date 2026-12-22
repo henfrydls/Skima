@@ -1,4 +1,4 @@
-// Demo-mode guard for the public online demo (skima.henfrydls.com).
+// Demo-mode guard for the public online demo.
 //
 // Allowlist model: when DEMO_MODE=true the shared demo must stay read-only.
 // All safe reads (GET/HEAD/OPTIONS) pass through, plus an explicit allowlist of
